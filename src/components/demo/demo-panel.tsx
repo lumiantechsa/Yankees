@@ -4,6 +4,7 @@ import { ChevronLeft, ChevronRight, EyeOff, Presentation, RotateCcw, X, Zap, Lis
 import { toast } from "sonner";
 import { useApp } from "@/lib/store";
 import { DEMO_STEPS } from "@/lib/demo/steps";
+import { moduleForPath } from "@/components/layout/nav";
 import { Button } from "@/components/ui/primitives";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/overlays";
 import { cn } from "@/lib/utils";
@@ -37,7 +38,13 @@ export function DemoPanel() {
   const go = (i: number) => {
     const n = Math.max(0, Math.min(DEMO_STEPS.length - 1, i));
     setStep(n);
-    const route = DEMO_STEPS[n].route(useApp.getState());
+    const st = useApp.getState();
+    const route = DEMO_STEPS[n].route(st);
+    const mod = moduleForPath(route.split("?")[0])?.key;
+    if (mod && !st.settings.permissions[st.session.role].modules.includes(mod)) {
+      st.switchRole("director");
+      toast("Switched to Managing Director", { description: "This step needs access your current role does not have (demo role switch)." });
+    }
     if (route !== pathname) router.push(route);
   };
 

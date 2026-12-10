@@ -93,6 +93,7 @@ interface Actions {
   markAllNotificationsRead: () => void;
   updateAutomation: (id: ID, patch: Partial<Automation>) => void;
   runAutomation: (id: ID) => string;
+  createAutomation: (a: Pick<Automation, "name" | "description" | "trigger" | "conditions" | "action" | "channel" | "delayHours" | "requireApproval">) => ID;
   addCall: (c: Omit<CallRecord, "id">, createEnquiry?: NewEnquiryInput) => { callId: ID; enquiryId?: ID };
   updateIntegration: (id: ID, patch: Partial<Integration>) => void;
   updateSettings: (fn: (s: Settings) => void) => void;
@@ -1028,6 +1029,14 @@ export const useApp = create<AppState>()(
           notifyTo(s, { title: "Automation executed", body: `${a.name} — test run completed`, kind: "automation", href: "/automations" });
         });
         return detail;
+      },
+      createAutomation: (a) => {
+        const id = uid("auto");
+        set((s) => {
+          s.automations.push({ ...a, id, key: id, enabled: false, runCount: 0, history: [] });
+          logTo(s, `Automation created: ${a.name}`, [{ type: "automation", id }], "automation");
+        });
+        return id;
       },
       addCall: (c, createEnquiry) => {
         const callId = uid("call");

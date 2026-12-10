@@ -24,7 +24,7 @@ export function Providers({ children }: { children: React.ReactNode }) {
     <TooltipProvider>
       <BrandStyle />
       {children}
-      <Toaster position="bottom-right" richColors closeButton toastOptions={{ className: "text-sm" }} />
+      <Toaster position="bottom-center" richColors closeButton toastOptions={{ className: "text-sm" }} />
     </TooltipProvider>
   );
 }
