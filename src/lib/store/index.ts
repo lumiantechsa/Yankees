@@ -6,7 +6,7 @@ import { persist, createJSONStorage } from "zustand/middleware";
 import { immer } from "zustand/middleware/immer";
 import type {
   Activity, AppNotification, AppRole, Appointment, Assessment, Automation, CallRecord, CatalogueItem, ChangeOrder,
-  Channel, Communication, Customer, DataState, DemoState, Department, Employee, EntityRef, Enquiry, Expense, ID,
+  Channel, Customer, DataState, DemoState, Department, Employee, EntityRef, Enquiry, Expense, ID,
   Integration, Milestone, PipelineStage, Project, QualificationStatus, Quotation, QuotationStatus, SessionState,
   Settings, Snag, Task,
 } from "@/lib/types";
@@ -1073,7 +1073,6 @@ export const useApp = create<AppState>()(
       version: SCHEMA_VERSION,
       storage: createJSONStorage(() => localStorage),
       partialize: (s) => {
-        // eslint-disable-next-line @typescript-eslint/no-unused-vars
         const out: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(s)) if (typeof v !== "function") out[k] = v;
         return out as Partial<AppState>;

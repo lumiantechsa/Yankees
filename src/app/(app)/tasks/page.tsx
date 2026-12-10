@@ -7,6 +7,7 @@ import { CheckCircle2, Columns3, List, ListTodo, Plus, TimerOff } from "lucide-r
 import { toast } from "sonner";
 import type { Task, TaskStatus } from "@/lib/types";
 import { useApp } from "@/lib/store";
+import { useNow } from "@/lib/hooks";
 import { useUI } from "@/lib/store/ui";
 import { TaskForm } from "@/components/dialogs/quick-create";
 import { Button, Card, Checkbox, NativeSelect, Progress, Table, TBody, TD, TH, THead, TR } from "@/components/ui/primitives";
@@ -41,7 +42,7 @@ function Tasks() {
   const [priority, setPriority] = useState("");
   const [q, setQ] = useState("");
   const [editing, setEditing] = useState<Task | null>(null);
-  const now = Date.now();
+  const now = useNow().getTime();
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }));
 
   const isOverdue = (t: Task) => t.status !== "Done" && new Date(t.dueDate).getTime() < now;

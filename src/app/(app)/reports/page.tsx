@@ -5,6 +5,7 @@ import { Download, FileBarChart2 } from "lucide-react";
 import { toast } from "sonner";
 import type { Enquiry } from "@/lib/types";
 import { useApp } from "@/lib/store";
+import { useNow } from "@/lib/hooks";
 import { monthlySeries } from "@/lib/engines/metrics";
 import { quoteTotals } from "@/lib/engines/quotation";
 import { Button, Card, CardContent, CardHeader, CardTitle, NativeSelect, Table, TBody, TD, TH, THead, TR } from "@/components/ui/primitives";
@@ -22,10 +23,11 @@ export default function ReportsPage() {
   const [dep, setDep] = useState("");
   const [pm, setPm] = useState("");
 
+  const nowMs = useNow().getTime();
   const inRange = useMemo(() => {
-    const cutoff = range === "all" ? 0 : Date.now() - Number(range) * 864e5;
+    const cutoff = range === "all" ? 0 : nowMs - Number(range) * 864e5;
     return enquiries.filter((e) => !e.archived && new Date(e.receivedAt).getTime() >= cutoff && (!dep || e.departmentId === dep) && (!pm || e.assignedPmId === pm));
-  }, [enquiries, range, dep, pm]);
+  }, [enquiries, range, dep, pm, nowMs]);
 
   const qualified = inRange.filter((e) => e.status === "Qualified" || QUALIFIED_STAGES.includes(e.stage));
   const won = inRange.filter((e) => e.stage === "Won");

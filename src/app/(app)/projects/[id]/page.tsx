@@ -776,7 +776,7 @@ function Snags({ p }: { p: Project }) {
   const setStatus = useApp((s) => s.setSnagStatus);
   const employees = useApp((s) => s.employees);
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ description: "", location: "", assigneeId: p.teamIds[0] ?? p.pmId, due: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), photo: false });
+  const [f, setF] = useState(() => ({ description: "", location: "", assigneeId: p.teamIds[0] ?? p.pmId, due: new Date(Date.now() + 5 * 864e5).toISOString().slice(0, 10), photo: false }));
   return (
     <Card>
       <CardHeader>

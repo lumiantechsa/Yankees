@@ -27,8 +27,8 @@ export default function QualificationPage() {
   const [view, setView] = useState<"queue" | "review" | "all">("queue");
   const [busy, setBusy] = useState(false);
 
-  const live = enquiries.filter((e) => !e.archived);
-  const assessed = live.filter((e) => e.assessments.length);
+  const live = useMemo(() => enquiries.filter((e) => !e.archived), [enquiries]);
+  const assessed = useMemo(() => live.filter((e) => e.assessments.length), [live]);
   const avgScore = assessed.length ? Math.round(assessed.reduce((a, e) => a + (e.score ?? 0), 0) / assessed.length) : 0;
   const unassessed = live.filter((e) => !e.assessments.length && !["Won", "Lost"].includes(e.stage));
   const held = live.filter((e) => {

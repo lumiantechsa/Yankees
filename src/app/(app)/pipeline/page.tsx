@@ -7,6 +7,7 @@ import { AlertTriangle, Clock3, Columns3, Download, FolderKanban, List, MapPin }
 import { toast } from "sonner";
 import { PIPELINE_STAGES, type Enquiry, type PipelineStage } from "@/lib/types";
 import { useApp } from "@/lib/store";
+import { useNow } from "@/lib/hooks";
 import { isOverdue } from "@/lib/engines/metrics";
 import { SERVICES } from "@/lib/data/reference";
 import { Button, Card, CardContent, CardHeader, CardTitle, NativeSelect, Table, TBody, TD, TH, THead, TR } from "@/components/ui/primitives";
@@ -53,7 +54,8 @@ export default function PipelinePage() {
   const sensors = useSensors(useSensor(PointerSensor, { activationConstraint: { distance: 6 } }), useSensor(KeyboardSensor));
 
   const custName = useMemo(() => new Map(customers.map((c) => [c.id, c.name])), [customers]);
-  const recentCutoff = useMemo(() => Date.now() - 120 * 864e5, []);
+  const nowMs = useNow().getTime();
+  const recentCutoff = nowMs - 120 * 864e5;
   const items = useMemo(
     () =>
       enquiries
@@ -341,8 +343,9 @@ function DraggableCard({ e, name }: { e: Enquiry; name?: string }) {
 }
 
 function LeadCard({ e, name, overlay }: { e: Enquiry; name?: string; overlay?: boolean }) {
-  const overdue = isOverdue(e);
-  const stale = !["Won", "Lost"].includes(e.stage) && Date.now() - new Date(e.lastActivityAt).getTime() > 10 * 864e5;
+  const now = useNow();
+  const overdue = isOverdue(e, now);
+  const stale = !["Won", "Lost"].includes(e.stage) && now.getTime() - new Date(e.lastActivityAt).getTime() > 10 * 864e5;
   return (
     <div className={cn("cursor-grab rounded-md border border-border bg-white p-2.5 shadow-[0_1px_2px_rgba(15,23,42,0.05)] active:cursor-grabbing", overlay && "rotate-1 shadow-lg ring-1 ring-accent-brand/40", overdue && "border-l-2 border-l-red-500")}>
       <div className="flex items-start justify-between gap-2">

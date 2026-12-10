@@ -277,17 +277,16 @@ export function TaskForm({ onClose, existing, projectId, enquiryId }: { onClose:
   const userId = useApp((s) => s.session.userId);
   const createTask = useApp((s) => s.createTask);
   const updateTask = useApp((s) => s.updateTask);
-  const due0 = existing ? existing.dueDate.slice(0, 10) : new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
-  const [t, setT] = useState({
+  const [t, setT] = useState(() => ({
     title: existing?.title ?? "",
     description: existing?.description ?? "",
     assigneeId: existing?.assigneeId ?? userId,
     projectId: existing?.projectId ?? projectId ?? "",
     enquiryId: existing?.enquiryId ?? enquiryId ?? "",
     priority: existing?.priority ?? ("Medium" as Priority),
-    dueDate: due0,
+    dueDate: existing ? existing.dueDate.slice(0, 10) : new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10),
     checklist: existing?.checklist.map((c) => c.label).join("\n") ?? "",
-  });
+  }));
   const submit = () => {
     if (!t.title.trim()) return toast.error("Task title is required.");
     const project = projects.find((p) => p.id === t.projectId);

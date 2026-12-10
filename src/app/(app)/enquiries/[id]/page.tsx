@@ -113,7 +113,7 @@ function EnquiryView({ e }: { e: Enquiry }) {
   const next = (() => {
     if (e.archived) return null;
     if (!latest) return { text: "Run the AI qualification assessment to identify missing information.", action: null };
-    if (e.status === "Awaiting information" && !awaitingReply) return { text: "Send the drafted information request to the customer.", action: { label: "Review message", onClick: () => composerRef.current?.scrollIntoView({ behavior: "smooth", block: "center" }) } };
+    if (e.status === "Awaiting information" && !awaitingReply) return { text: "Send the drafted information request to the customer.", action: { label: "Review message", onClick: () => document.querySelector('[data-testid="response-card"]')?.scrollIntoView({ behavior: "smooth", block: "center" }) } };
     if (e.status === "Awaiting information" && awaitingReply) return { text: "Waiting for the customer to reply with the requested information.", action: { label: "Simulate customer reply", onClick: () => doSimulate() } };
     if (e.unread || e.nextAction.startsWith("Customer replied")) return { text: "The customer has replied — re-run the AI assessment with the new information.", action: null };
     if (e.status === "Ready for qualification approval") return { text: "Review the assessment and approve qualification.", action: null };

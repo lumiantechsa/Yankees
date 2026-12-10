@@ -89,29 +89,23 @@ function AppointmentForm({ draft, existing, onClose }: { draft?: AppointmentDraf
 
   const enquiry = enquiries.find((e) => e.id === enquiryId);
   const readiness = type === "Site visit" ? visitReadiness(enquiry) : { ready: true, reason: "", missing: [] };
-  const start = new Date(`${date}T${time}:00`);
-  const end = new Date(start.getTime() + duration * 6e4);
+  const startMs = new Date(`${date}T${time}:00`).getTime();
+  const endMs = startMs + duration * 6e4;
+  const start = new Date(startMs);
+  const end = new Date(endMs);
 
-  const conflicts = useMemo(
-    () =>
-      appointments.filter(
+  const conflicts = appointments.filter(
         (a) =>
           a.id !== existing?.id &&
           a.status !== "Cancelled" &&
           a.employeeIds.some((id) => empIds.includes(id)) &&
-          new Date(a.start) < end &&
-          new Date(a.end) > start,
-      ),
-    [appointments, empIds, start.getTime(), end.getTime(), existing?.id], // eslint-disable-line react-hooks/exhaustive-deps
-  );
+          new Date(a.start).getTime() < endMs &&
+          new Date(a.end).getTime() > startMs,
+      );
   const unavailable = employees.filter((e) => empIds.includes(e.id) && (e.availability === "On leave" || e.availability === "Unavailable"));
-  const dayAgenda = useMemo(
-    () =>
-      appointments
-        .filter((a) => a.status !== "Cancelled" && a.employeeIds.some((id) => empIds.includes(id)) && new Date(a.start).toDateString() === start.toDateString() && a.id !== existing?.id)
-        .sort((a, b) => a.start.localeCompare(b.start)),
-    [appointments, empIds, date, existing?.id], // eslint-disable-line react-hooks/exhaustive-deps
-  );
+  const dayAgenda = appointments
+        .filter((a) => a.status !== "Cancelled" && a.employeeIds.some((id) => empIds.includes(id)) && new Date(a.start).toDateString() === new Date(`${date}T00:00:00`).toDateString() && a.id !== existing?.id)
+        .sort((a, b) => a.start.localeCompare(b.start));
 
   const pickEnquiry = (id: string) => {
     setEnquiryId(id);

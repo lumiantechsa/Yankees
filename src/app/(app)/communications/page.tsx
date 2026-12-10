@@ -6,6 +6,7 @@ import { BellRing, Mail, MailOpen, MessageCircle, MessagesSquare, Phone, Reply, 
 import { toast } from "sonner";
 import type { Channel, Communication } from "@/lib/types";
 import { useApp } from "@/lib/store";
+import { useNow } from "@/lib/hooks";
 import { Button, Card, CardContent, CardHeader, CardTitle, NativeSelect } from "@/components/ui/primitives";
 import { Segmented } from "@/components/ui/overlays";
 import { Avatar, DemoTag, EmptyState, Kpi, PageHeader, SearchInput } from "@/components/shared";
@@ -37,7 +38,7 @@ function Communications() {
   const [q, setQ] = useState("");
   const [selected, setSelected] = useState<string | null>(params.get("customer"));
   const [composerKey, setComposerKey] = useState(0);
-  const now = Date.now();
+  const now = useNow().getTime();
 
   const threads = useMemo(() => {
     const map = new Map<string, Communication[]>();

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { CalendarCheck2, CalendarClock, CalendarPlus, CircleCheck, ClipboardList, MapPin } from "lucide-react";
 import { useApp } from "@/lib/store";
+import { useNow } from "@/lib/hooks";
 import { useUI } from "@/lib/store/ui";
 import { Button, Card, NativeSelect, Table, TBody, TD, TH, THead, TR } from "@/components/ui/primitives";
 import { Segmented } from "@/components/ui/overlays";
@@ -33,7 +34,7 @@ function SiteVisits() {
   const [pm, setPm] = useState("");
 
   const visits = useMemo(() => appointments.filter((a) => a.type === "Site visit"), [appointments]);
-  const now = Date.now();
+  const now = useNow().getTime();
   const upcoming = visits.filter((a) => new Date(a.start).getTime() >= now - 2 * 36e5 && !["Completed", "Cancelled"].includes(a.status));
   const unconfirmed = visits.filter((a) => ["Scheduled", "Tentative"].includes(a.status) && new Date(a.start).getTime() >= now - 864e5);
   const completed = visits.filter((a) => a.status === "Completed");
