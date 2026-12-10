@@ -8,7 +8,7 @@ Run on 10 Dec 2026 against commit on branch `claude/sharp-newton-9r1904`, in Nod
 |---|---|---|
 | Type check | `npm run typecheck` | ✅ Pass, no errors |
 | Lint | `npm run lint` | ✅ Pass, no errors or warnings |
-| Unit tests | `npm test` | ✅ 11 / 11 passed |
+| Unit tests | `npm test` | ✅ 10 / 10 passed |
 | Production build | `npm run build` | ✅ Pass, 26 routes (21 static, 5 dynamic) |
 | End-to-end tests | `npm run test:e2e` (against the production build) | ✅ 13 / 13 passed |
 | Console-error sweep | Scripted visit of every module as Office Administrator and Managing Director, plus project tabs, quotation detail, all calendar views, assistant, receptionist, automations and the Team Member role | ✅ No console errors or uncaught exceptions |
@@ -18,12 +18,10 @@ Run on 10 Dec 2026 against commit on branch `claude/sharp-newton-9r1904`, in Nod
 ## Unit tests (Vitest)
 
 `tests/unit/engines.test.ts`:
-- Seed volumes match the brief (enquiries, customers, quotations, projects, staff, appointments, tasks, messages, calls).
-- Sarah Mitchell's first assessment flags the missing information; after the simulated reply, extraction fills the fields and reassessment qualifies her.
-- Department recommendation is Residential Renovations, supported by Architectural.
-- Michael Adams is not qualified for a site visit.
-- Project manager recommendation takes workload into account.
-- Quotation totals (markup, discount, VAT) and the AI draft are correct.
+- The seed matches the volumes in the brief, and every record reference resolves (referential integrity).
+- Sarah Mitchell's first assessment flags the missing information, and the simulated reply is extracted into fields.
+- On reassessment Sarah scores at least 75 and is ready for approval. The recommendation is Residential Renovations supported by Architectural, with the structural assessment still flagged. The workload-aware PM recommendation is Daniel van Wyk. The AI draft quotation total falls in the expected range.
+- Michael Adams is not ready for a site visit, with budget, scope, start date and ownership missing; his reply is extracted correctly.
 
 `tests/unit/assistant.test.ts`:
 - Every suggested question gets a data-based answer.

@@ -51,15 +51,12 @@ describe("seed dataset", () => {
 describe("primary scenario — Sarah Mitchell", () => {
   it("initial assessment finds missing info", () => {
     const a = evaluateEnquiry(ctx("enq-sarah"));
-    console.log("Sarah initial", a.score, a.status, a.missing);
-    console.log(a.draftMessage);
     expect(a.score).toBeLessThan(40);
     expect(a.missing).toEqual(expect.arrayContaining(["Customer budget", "Project location", "Expected start date", "Ownership / authority", "Photographs & plans"]));
     expect(a.siteVisitReady).toBe(false);
   });
   it("extracts reply fields", () => {
     const x = extractFields(SARAH_REPLY);
-    console.log(x);
     expect(x.suburb).toBe("Bloubergstrand");
     expect(x.budgetMin).toBe(180000);
     expect(x.budgetMax).toBe(250000);
@@ -74,18 +71,15 @@ describe("primary scenario — Sarah Mitchell", () => {
   it("reassessment increases score and recommends departments", () => {
     const e = { ...sarah(), ...extractFields(SARAH_REPLY) };
     const a = evaluateEnquiry({ ...ctx("enq-sarah"), enquiry: e });
-    console.log("Sarah after", a.score, a.status, a.explanation, a.recommendedAction);
     expect(a.score).toBeGreaterThanOrEqual(75);
     expect(a.status).toBe("Ready for qualification approval");
     expect(a.recommendedDepartmentId).toBe("dep-res");
     expect(a.supportingDepartmentId).toBe("dep-arc");
     expect(a.explanation).toMatch(/structural assessment is still required/);
     const pms = recommendProjectManager(state, e, "dep-res");
-    console.log(pms.slice(0, 3).map((p) => [p.employee.name, p.score, p.workload.pct]));
     expect(pms[0].employee.id).toBe("emp-pm-daniel");
     const lines = aiDraftLines(e, state.catalogue);
     const t = quoteTotals({ lines, markupPct: 0, discountPct: 0, includeVat: true }, 15);
-    console.log("Sarah quote", Math.round(t.net), Math.round(t.total), Math.round(t.marginPct));
     expect(t.total).toBeGreaterThan(150000);
     expect(t.total).toBeLessThan(300000);
   });
@@ -94,24 +88,12 @@ describe("primary scenario — Sarah Mitchell", () => {
 describe("secondary scenario — Michael Adams", () => {
   it("is not site-visit ready", () => {
     const a = evaluateEnquiry(ctx("enq-michael"));
-    console.log("Michael", a.score, a.status, a.missing);
     expect(a.siteVisitReady).toBe(false);
     expect(a.missing).toEqual(expect.arrayContaining(["Customer budget", "Project scope", "Expected start date", "Ownership / authority"]));
   });
   it("reply extraction", () => {
     const x = extractFields(MICHAEL_REPLY);
-    console.log(x);
     expect(x.budgetMin).toBe(700000);
     expect(x.ownership).toBe("Confirmed");
-  });
-});
-
-describe("stats", () => {
-  it("prints distribution", () => {
-    const now = new Date("2026-12-10T09:00:00+02:00").getTime();
-    const last30 = state.enquiries.filter((e) => now - new Date(e.receivedAt).getTime() < 30 * 864e5).length;
-    const by: Record<string, number> = {};
-    state.enquiries.forEach((e) => (by[e.status] = (by[e.status] ?? 0) + 1));
-    console.log({ last30, by, quoteStatus: state.quotations.map((q) => q.status).join(",") });
   });
 });
