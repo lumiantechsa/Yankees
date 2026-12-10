@@ -118,11 +118,16 @@ function AppointmentForm({ draft, existing, onClose }: { draft?: AppointmentDraf
     if (e.assignedPmId && !empIds.length) setEmpIds([e.assignedPmId]);
   };
 
-  const save = (mode: "normal" | "tentative" | "override") => {
+  const validate = () => {
     if (!title.trim() || !empIds.length || !date || !time) {
       toast.error("Please complete the title, date, time and at least one employee.");
-      return;
+      return false;
     }
+    return true;
+  };
+
+  const save = (mode: "normal" | "tentative" | "override") => {
+    if (!validate()) return;
     const finalStatus = mode === "tentative" ? "Tentative" : status;
     const checklist =
       type === "Site visit"
@@ -159,6 +164,7 @@ function AppointmentForm({ draft, existing, onClose }: { draft?: AppointmentDraf
   };
 
   const attemptSave = () => {
+    if (!validate()) return;
     if (conflicts.length && !ackConflict) {
       toast.warning("Scheduling conflict detected", { description: "Review the conflicts below, then confirm to save anyway." });
       return;
@@ -350,7 +356,7 @@ function AppointmentForm({ draft, existing, onClose }: { draft?: AppointmentDraf
                   <p className="mb-1.5 text-xs font-medium text-slate-600">Assigned employees</p>
                   <div className="max-h-56 space-y-0.5 overflow-y-auto rounded-md border border-border p-1.5 scrollbar-thin">
                     {[...pms, ...others].map((e) => (
-                      <label key={e.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-slate-50">
+                      <label key={e.id} className="flex cursor-pointer items-center gap-2 rounded px-1.5 py-1 text-xs hover:bg-slate-50" data-testid="apt-employee">
                         <Checkbox checked={empIds.includes(e.id)} onCheckedChange={(v) => setEmpIds((ids) => (v ? [...ids, e.id] : ids.filter((x) => x !== e.id)))} />
                         <Avatar name={e.name} color={e.avatarColor} size="xs" />
                         <span className="truncate">{e.name}</span>

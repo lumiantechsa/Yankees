@@ -275,9 +275,9 @@ export function AttachmentGrid({ items, className }: { items: Attachment[]; clas
 export function Kpi({ label, value, sub, href, icon: Icon, tone, testId }: { label: string; value: React.ReactNode; sub?: React.ReactNode; href?: string; icon?: React.ElementType; tone?: "warn" | "good" | "bad"; testId?: string }) {
   const inner = (
     <div className={cn("group h-full rounded-lg border border-border bg-surface px-4 py-3 shadow-[0_1px_2px_rgba(15,23,42,0.04)] transition-colors", href && "hover:border-slate-300 hover:bg-slate-50/50")} data-testid={testId}>
-      <div className="flex items-center justify-between gap-2">
-        <p className="truncate text-xs font-medium text-muted">{label}</p>
-        {Icon && <Icon className="size-4 text-slate-300 group-hover:text-slate-400" />}
+      <div className="flex items-start justify-between gap-2">
+        <p className="line-clamp-2 text-xs font-medium leading-snug text-muted" title={label}>{label}</p>
+        {Icon && <Icon className="size-4 shrink-0 text-slate-300 group-hover:text-slate-400" />}
       </div>
       <p className={cn("tabular mt-1.5 text-[22px] font-semibold leading-none tracking-tight text-slate-900", tone === "warn" && "text-amber-700", tone === "bad" && "text-red-700", tone === "good" && "text-emerald-700")}>{value}</p>
       {sub && <p className="mt-1.5 truncate text-[11px] text-muted">{sub}</p>}

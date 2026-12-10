@@ -148,8 +148,8 @@ function EnquiryView({ e }: { e: Enquiry }) {
   return (
     <div className="space-y-4" data-testid="enquiry-detail">
       {/* Header */}
-      <div className="flex flex-wrap items-start gap-4">
-        <div className="min-w-0 flex-1">
+      <div className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-start sm:gap-4">
+        <div className="min-w-0 sm:flex-1">
           <div className="flex flex-wrap items-center gap-2">
             <span className="tabular text-xs font-medium text-muted">{e.ref}</span>
             <StatusBadge status={e.status} />
