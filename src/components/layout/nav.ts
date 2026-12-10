@@ -1,6 +1,6 @@
 import {
   LayoutDashboard, Bell, Inbox, Sparkles, KanbanSquare, Users, MessagesSquare, MapPin, CalendarDays, FileText,
-  FolderKanban, ListChecks, HardHat, Wallet, BarChart3, Bot, Workflow, PhoneCall, Plug, Settings,
+  FolderKanban, ListChecks, HardHat, Wallet, BarChart3, Bot, PhoneCall, Settings,
 } from "lucide-react";
 import type { ModuleKey } from "@/lib/data/settings";
 
@@ -46,14 +46,12 @@ export const NAV: { section: string; items: NavItem[] }[] = [
       { key: "finance", label: "Financial Overview", href: "/finance", icon: Wallet },
       { key: "reports", label: "Reports and Analytics", href: "/reports", icon: BarChart3 },
       { key: "assistant", label: "AI Business Assistant", href: "/assistant", icon: Bot },
-      { key: "automations", label: "Automation Centre", href: "/automations", icon: Workflow },
       { key: "receptionist", label: "AI Receptionist", href: "/receptionist", icon: PhoneCall },
     ],
   },
   {
     section: "Administration",
     items: [
-      { key: "integrations", label: "Integrations", href: "/integrations", icon: Plug },
       { key: "settings", label: "Settings", href: "/settings", icon: Settings },
     ],
   },

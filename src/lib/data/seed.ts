@@ -838,7 +838,7 @@ export function buildSeed(nowInput = new Date()): DataState {
     { id: "ntf-s3", at: at(0, 7, 30), title: "Overdue tasks", body: `${tasks.filter((t) => t.status !== "Done" && new Date(t.dueDate) < today).length} tasks are past their due date`, kind: "task", href: "/tasks?view=overdue", read: false },
     { id: "ntf-s4", at: at(-1, 15), title: "Quotation awaiting approval", body: `${quotations.find((q) => q.status === "Awaiting internal approval")?.ref ?? ""} requires approval`, kind: "quotation", href: "/quotations?status=Awaiting%20internal%20approval", read: false },
     { id: "ntf-s5", at: at(-1, 11), title: "Quotation accepted", body: `${wonQuotes[0]?.ref} accepted by customer`, kind: "quotation", href: `/quotations/${wonQuotes[0]?.id}`, read: true },
-    { id: "ntf-s6", at: at(-1, 8), title: "Automation executed", body: "Management reporting — weekly summary generated", kind: "automation", href: "/automations", read: true },
+    { id: "ntf-s6", at: at(-1, 8), title: "Automation executed", body: "Management reporting — weekly summary generated", kind: "automation", href: "/reports", read: true },
     { id: "ntf-s7", at: at(-2, 16), title: "Milestone completed", body: `${projects[2].name} — ${projects[2].milestones.filter((m) => m.done).slice(-1)[0]?.name}`, kind: "milestone", href: `/projects/${projects[2].id}`, read: true },
     { id: "ntf-s8", at: at(-2, 9), title: "Site visit booked", body: appointments[0]?.title ?? "", kind: "visit", href: `/site-visits/${appointments[0]?.id}`, read: true },
   ];

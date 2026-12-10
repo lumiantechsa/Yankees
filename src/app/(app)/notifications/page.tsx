@@ -36,7 +36,7 @@ export default function NotificationsPage() {
     <div className="space-y-5">
       <PageHeader
         title="Notifications"
-        description={`${unread} unread · in-app alerts for enquiries, approvals, visits, quotations, tasks and automations.`}
+        description={`${unread} unread · in-app alerts for enquiries, approvals, visits, quotations, tasks and automated updates.`}
         actions={
           <Button variant="outline" size="sm" onClick={markAll} disabled={!unread}>
             <CheckCheck /> Mark all as read

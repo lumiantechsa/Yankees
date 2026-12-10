@@ -1062,7 +1062,7 @@ export const useApp = create<AppState>()(
           a.lastRunAt = now();
           a.history.unshift({ id: uid("run"), at: now(), result: "Success", detail });
           logTo(s, `Automation "${a.name}" — ${detail}`, [{ type: "automation", id }], "automation", "system");
-          notifyTo(s, { title: "Automation executed", body: `${a.name} — test run completed`, kind: "automation", href: "/automations" });
+          notifyTo(s, { title: "Automation executed", body: `${a.name} — test run completed`, kind: "automation", href: "/notifications" });
         });
         return detail;
       },

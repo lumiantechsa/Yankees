@@ -10,7 +10,7 @@ test("team member cannot open finance and has a reduced navigation", async ({ pa
 
 test("director sees every module", async ({ page }) => {
   await freshStart(page, "director");
-  for (const name of ["Financial Overview", "Automation Centre", "Settings", "Integrations"]) {
+  for (const name of ["Financial Overview", "Reports and Analytics", "AI Business Assistant", "AI Receptionist", "Settings"]) {
     await expect(page.getByRole("link", { name }).first()).toBeVisible();
   }
 });

@@ -10,7 +10,7 @@ test("the OpenAI key is never sent to the browser", async ({ page, request }) =>
     if (/javascript|json|html|css/.test(type)) bodies.push(await r.text().catch(() => ""));
   });
   await freshStart(page, "director");
-  for (const path of ["/dashboard", "/assistant", "/integrations", "/receptionist", "/settings"]) {
+  for (const path of ["/dashboard", "/assistant", "/receptionist", "/settings"]) {
     await page.goto(path);
     await page.waitForLoadState("networkidle");
   }
@@ -20,14 +20,10 @@ test("the OpenAI key is never sent to the browser", async ({ page, request }) =>
   for (const b of bodies) expect(b).not.toContain(KEY);
 });
 
-test("integrations shows the live OpenAI connection", async ({ page }) => {
-  await freshStart(page, "director");
-  await page.goto("/integrations");
-  const card = page.getByTestId("ai-connection-card");
-  await expect(card).toContainText("Configured");
-  await expect(card).toContainText("mock-model");
-  await card.getByTestId("ai-test-connection").click();
-  await expect(card.getByTestId("ai-check-result")).toContainText("Connected to OpenAI");
+test("the server reports a working OpenAI connection", async ({ request }) => {
+  const res = await request.get("/api/ai/status?check=1");
+  const body = await res.json();
+  expect(body).toMatchObject({ configured: true, model: "mock-model", check: { ok: true } });
 });
 
 test("composer drafts a customer message with AI", async ({ page }) => {

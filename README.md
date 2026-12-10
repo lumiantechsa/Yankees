@@ -63,14 +63,14 @@ The app needs no database. The only secret is the OpenAI API key.
 2. Open the **Variables** tab and click **New Variable**.
 3. Name: `OPENAI_API_KEY`. Value: your key from https://platform.openai.com/api-keys.
 4. Click **Add**, then deploy the staged change (Railway prompts you to **Deploy**).
-5. In the portal, open **Integrations** (or **Settings → About**) and click **Test connection**. It should show *Connected to OpenAI* and the model name.
+5. Open `https://<your-domain>/api/ai/status?check=1` in a browser. It should return `"configured": true` and `"check": {"ok": true, ...}` with the model name. (This is a technical check for Lumina Tech; the client portal has no API or integration settings.)
 
 ### Variables
 
 | Variable | Required | Default | Purpose |
 |---|---|---|---|
 | `OPENAI_API_KEY` | Yes | — | Your OpenAI API key. Read only on the server |
-| `OPENAI_MODEL` | No | `gpt-5.6-terra` | Model for qualification, quotation, assistant, extraction and write-ups. If **Test connection** says the model is unavailable to your account, set a model your key can use |
+| `OPENAI_MODEL` | No | `gpt-5.6-terra` | Model for qualification, quotation, assistant, extraction and write-ups. If the connection check says the model is unavailable to your account, set a model your key can use |
 | `OPENAI_FAST_MODEL` | No | same as `OPENAI_MODEL` | Model for the quick conversational turns (receptionist and role-played caller) |
 | `OPENAI_REASONING_EFFORT` | No | `low` | `none`, `low`, `medium` or `high`. `none` omits the setting, for models that do not support reasoning |
 | `OPENAI_BASE_URL` | No | `https://api.openai.com/v1` | Only for a compatible proxy or gateway |
@@ -101,6 +101,10 @@ Every AI output is a draft or recommendation that a person reviews. Nothing is s
 ### Cost and limits
 
 Each AI action is one or a few OpenAI requests; a receptionist call is one request per turn. The AI routes have no user login (sign-in is simulated), so anyone who has the URL can use them within the rate limit. Set a **monthly budget** in your OpenAI project's settings, and keep the Railway URL private.
+
+## Client-facing scope
+
+Yankees Projects staff see only the business modules. Automation rules, workflow configuration, integration settings and API connection management are managed by Lumina Tech and are not part of the portal's interface: the former `/automations` and `/integrations` pages redirect to the dashboard. The automation logic and data are unchanged and still run in the background (acknowledgements, missing-information requests, allocation recommendations, visit reminders, quotation follow-ups, progress updates, staff notifications and management summaries); their results appear in each record's activity, in Communications and in Notifications.
 
 ## Using the demonstration
 

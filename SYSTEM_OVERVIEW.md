@@ -54,7 +54,7 @@ A production version would also move record storage to an API and database (see 
 |---|---|
 | `src/config/branding.ts` | All brand settings: name, temporary logo, colours, Lumina Tech attribution |
 | `src/app/login` | Simulated sign-in and demo entry with role choice |
-| `src/app/(app)/*` | One folder per module (21 modules) |
+| `src/app/(app)/*` | One folder per client-facing module (18 modules) |
 | `src/app/print/quotation/[id]` | Customer-facing printable quotation |
 | `src/components/ui` | shadcn-style primitives on Radix |
 | `src/components/layout` | Sidebar, top bar, app shell, role-aware navigation (`nav.ts`) |
@@ -117,8 +117,8 @@ The only external service this build connects to is the OpenAI API.
 | Customer messages (email, WhatsApp, SMS) | Recorded in the timeline only; never sent | Email provider and WhatsApp Business API |
 | Customer replies | Scripted replies from the fictional customers, triggered by **Simulate Customer Reply** (the extraction of the reply is live AI) | Inbound webhooks |
 | AI Receptionist | Live AI receptionist in a typed conversation; the caller is either you or an AI role-playing a fictional caller. No telephone line | Telephony and voice provider connected to the same assistant |
-| Automations | Rules run on demand by **Run test** | Scheduled or event-driven job runner |
-| Integrations (accounting, calendar, storage, maps, etc.) | Configuration screens marked *Simulated*, *Not connected* or *Planned*; no credentials accepted (OpenAI is configured through the server environment only) | OAuth connections to the chosen providers |
+| Automations | Run in the background when the triggering action happens (e.g. an enquiry arrives, a milestone completes); results appear in activity, Communications and Notifications. Configuration is managed by Lumina Tech, not in the client portal | Scheduled or event-driven job runner |
+| Integrations (accounting, calendar, storage, maps, etc.) | Not connected. Integration records remain in the data model; there is no client-facing configuration screen (OpenAI is configured through the server environment only) | OAuth connections to the chosen providers |
 | Documents and photos | File names only (simulated uploads) | Object storage |
 | Invoices and payments | Status changes only; no payment details collected | Accounting system integration |
 | PDF quotation | Browser print to PDF | Server-rendered PDF and e-signature |

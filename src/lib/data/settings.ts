@@ -6,14 +6,14 @@ import { DEFAULT_TEMPLATES } from "@/lib/engines/communications";
 export const ALL_MODULES = [
   "dashboard", "notifications", "enquiries", "qualification", "pipeline", "customers", "communications",
   "site-visits", "calendar", "quotations", "projects", "tasks", "team", "finance", "reports", "assistant",
-  "automations", "receptionist", "integrations", "settings",
+  "receptionist", "settings",
 ] as const;
 export type ModuleKey = (typeof ALL_MODULES)[number];
 
 export const DEFAULT_PERMISSIONS: Settings["permissions"] = {
   director: { modules: [...ALL_MODULES], approveQuotes: true, assign: true, viewFinance: true, admin: true },
   admin: {
-    modules: ["dashboard", "notifications", "enquiries", "qualification", "pipeline", "customers", "communications", "site-visits", "calendar", "quotations", "projects", "tasks", "team", "assistant", "automations", "receptionist", "integrations", "settings"],
+    modules: ["dashboard", "notifications", "enquiries", "qualification", "pipeline", "customers", "communications", "site-visits", "calendar", "quotations", "projects", "tasks", "team", "assistant", "receptionist", "settings"],
     approveQuotes: false,
     assign: true,
     viewFinance: false,

@@ -231,7 +231,7 @@ function Milestones({ p }: { p: Project }) {
       <CardHeader>
         <div>
           <CardTitle>Milestones</CardTitle>
-          <p className="text-xs text-muted">Completing milestones updates project progress and can trigger the progress-update automation.</p>
+          <p className="text-xs text-muted">Completing milestones updates project progress and prepares a customer progress update for review.</p>
         </div>
         <Button size="sm" variant="outline" onClick={() => setEditing({ name: "", due: new Date().toISOString() })}>
           <Plus /> Add milestone
