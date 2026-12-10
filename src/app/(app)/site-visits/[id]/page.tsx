@@ -2,14 +2,16 @@
 import { use, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, CalendarCog, CheckCheck, CircleCheck, ClipboardCheck, FileText, MapPin, ShieldAlert, XCircle } from "lucide-react";
+import { ArrowLeft, CalendarCog, CheckCheck, CircleCheck, ClipboardCheck, FileText, Loader2, MapPin, ShieldAlert, Sparkles, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import type { Appointment, ChecklistItem } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { usePermissions } from "@/lib/hooks";
 import { Button, Card, CardContent, CardHeader, CardTitle, Checkbox, Field, NativeSelect, Progress, Textarea } from "@/components/ui/primitives";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/overlays";
-import { ActivityTimeline, AttachmentGrid, Badge, EmployeeAvatar, EmptyState, InfoRow, ScorePill, StatusBadge } from "@/components/shared";
+import { draftVisitFindings } from "@/lib/ai/actions";
+import { aiErrorMessage } from "@/lib/ai/client";
+import { ActivityTimeline, AIBadge, AttachmentGrid, Badge, EmployeeAvatar, EmptyState, InfoRow, ScorePill, StatusBadge } from "@/components/shared";
 import { EditAppointmentDialog } from "@/components/dialogs/appointment-dialog";
 import { budgetLabel, cn, fmtDate, fmtDateTime, fmtTime, uid } from "@/lib/utils";
 
@@ -264,22 +266,45 @@ export default function SiteVisitPage({ params }: { params: Promise<{ id: string
   );
 }
 
-function suggestedFindings(a: Appointment, message?: string) {
+/** Example rough notes a project manager might jot on site (demo data entry, editable). */
+function exampleNotes(message?: string) {
   if (message && /wall/i.test(message))
-    return "Kitchen measured at approx. 3.6m x 4.2m; adjoining wall to dining room is 3.4m long and appears to carry ceiling joists — likely load-bearing. Structural engineer inspection required before removal; steel beam allowance to be included in the quotation.\nExisting plumbing and electrical positions can largely be retained. Customer prefers quartz tops, handleless cabinetry and an island with seating. Access via driveway, parking available.";
-  return `Areas measured and photographed. Existing conditions are in reasonable order. Customer preferences, budget and timeline discussed on site — ${a.title}.`;
+    return "kitchen approx 3.6 x 4.2m. wall to dining 3.4m long, ceiling joists bear on it - looks load bearing, need engineer. plumbing + elec positions mostly ok to keep. cust wants quartz tops, handleless units, island w/ seating. driveway access, parking ok.";
+  return "";
 }
 
 function CompleteDialog({ appointment: a, onClose }: { appointment: Appointment; onClose: () => void }) {
   const enquiry = useApp((s) => (a.enquiryId ? s.enquiries.find((x) => x.id === a.enquiryId) : undefined));
   const completeSiteVisit = useApp((s) => s.completeSiteVisit);
   const [checklist, setChecklist] = useState(a.checklist.length ? a.checklist.map((c) => ({ ...c, done: true })) : [{ id: uid("chk"), label: "Site assessed", done: true }]);
-  const [findings, setFindings] = useState(() => suggestedFindings(a, enquiry?.message));
+  const [notes, setNotes] = useState(() => exampleNotes(enquiry?.message));
+  const [findings, setFindings] = useState("");
   const [outcome, setOutcome] = useState<NonNullable<Appointment["outcome"]>>("Proceed to quotation");
+  const [writing, setWriting] = useState(false);
+  const [followUps, setFollowUps] = useState<string[]>([]);
+  const [aiModel, setAiModel] = useState<string | undefined>(undefined);
+
+  const writeUp = async () => {
+    if (notes.trim().length < 10) return toast.error("Add a few rough notes from the visit first");
+    setWriting(true);
+    try {
+      const r = await draftVisitFindings(a, checklist, notes);
+      setFindings(r.findings);
+      setOutcome(r.recommendedOutcome);
+      setFollowUps(r.followUps);
+      setAiModel(r.model);
+      toast.success("Findings written up", { description: "Review and edit before completing the visit." });
+    } catch (e) {
+      toast.error("AI write-up failed", { description: aiErrorMessage(e) });
+    } finally {
+      setWriting(false);
+    }
+  };
 
   const submit = () => {
-    if (findings.trim().length < 10) return toast.error("Please record the site findings");
-    completeSiteVisit(a.id, { findings: findings.trim(), outcome, checklist });
+    const text = (findings.trim() || notes.trim());
+    if (text.length < 10) return toast.error("Please record the site findings");
+    completeSiteVisit(a.id, { findings: followUps.length ? `${text}\n\nFollow-up actions:\n${followUps.map((f) => `- ${f}`).join("\n")}` : text, outcome, checklist });
     toast.success("Site visit completed", { description: outcome });
     onClose();
   };
@@ -300,9 +325,28 @@ function CompleteDialog({ appointment: a, onClose }: { appointment: Appointment;
               ))}
             </div>
           </div>
-          <Field label="Site findings">
-            <Textarea rows={6} value={findings} onChange={(e) => setFindings(e.target.value)} data-testid="visit-findings" />
+          <Field label="Your site notes (rough notes are fine)">
+            <Textarea rows={3} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Measurements, conditions, customer preferences, access…" data-testid="visit-notes" />
           </Field>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button size="sm" variant="accent" onClick={writeUp} disabled={writing} data-testid="ai-write-findings">
+              {writing ? <Loader2 className="animate-spin" /> : <Sparkles />} {writing ? "Writing up with AI…" : "Write up findings with AI"}
+            </Button>
+            {aiModel && <AIBadge model={aiModel} />}
+          </div>
+          <Field label="Site findings (recorded on the enquiry and used for the quotation)">
+            <Textarea rows={6} value={findings} onChange={(e) => setFindings(e.target.value)} placeholder="Write the findings, or generate them from your notes with AI." data-testid="visit-findings" />
+          </Field>
+          {followUps.length > 0 && (
+            <div className="rounded-md bg-slate-50 p-2.5 text-xs text-slate-700">
+              <p className="mb-1 font-medium">Follow-up actions suggested by AI</p>
+              <ul className="list-disc pl-4">
+                {followUps.map((f) => (
+                  <li key={f}>{f}</li>
+                ))}
+              </ul>
+            </div>
+          )}
           <Field label="Outcome">
             <NativeSelect value={outcome} onChange={(e) => setOutcome(e.target.value as typeof outcome)} data-testid="visit-outcome">
               <option>Proceed to quotation</option>

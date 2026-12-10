@@ -151,6 +151,11 @@ export interface Assessment {
   recommendedAction: string;
   draftMessage: string;
   siteVisitReady: boolean;
+  /** Set when the assessment was generated live by an AI model (e.g. the OpenAI model id). Seed history has none. */
+  model?: string;
+  recommendedPmId?: ID;
+  allocationReasons?: string[];
+  pmReasons?: string[];
 }
 
 export interface QualificationOverride {

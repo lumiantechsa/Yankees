@@ -2,7 +2,7 @@
 
 ## Purpose
 
-A single operations system for Yankees Projects. It covers the journey from first enquiry to delivered project: capture, qualification, allocation, site visit, quotation, acceptance, delivery and reporting. This build is a **demonstration**. It runs entirely in the browser on fictional data, and every AI capability and integration is simulated.
+A single operations system for Yankees Projects. It covers the journey from first enquiry to delivered project: capture, qualification, allocation, site visit, quotation, acceptance, delivery and reporting. This build is a **demonstration** on fictional data. Records live in the browser; the AI assistants are live, served by the portal's own backend routes, which call the OpenAI API. Messaging, telephony and the other integrations are simulated.
 
 ## Architecture
 
@@ -18,14 +18,35 @@ Browser (Next.js App Router client components)
 │     • corrupt JSON or invalid shape → discarded, fresh seed
 │     • every mutation writes an activity entry, and notifications where relevant
 │
+├── AI actions (client)                            src/lib/ai/actions.ts
+│     • build the relevant context from the store (enquiry, conversation,
+│       settings, PM workload, catalogue, business snapshot…)
+│     • POST it to /api/ai/<task>, then apply the validated result to the store
+│
 ├── Engines (pure, deterministic, unit-tested)    src/lib/engines/*
-│     qualification · extraction · allocation · communications
-│     quotation · metrics · assistant
+│     scoring rules (finaliseAssessment) · quotation totals · metrics
+│     message templates · seed-history generators
 │
 └── Seed data (fictional, deterministic)           src/lib/data/*
+
+Portal server (Next.js route handlers, Node runtime)
+│
+├── POST /api/ai/<task>        src/app/api/ai/[task]/route.ts
+│     same-origin check → per-IP rate limit → 400 KB body limit
+│     → task definition (fixed instructions + strict JSON schema)  src/lib/server/ai-tasks.ts
+│     → OpenAI client (key from env, retries, error mapping)       src/lib/server/openai.ts
+│     → returns { data, model } only
+│
+└── GET /api/ai/status[?check=1]   configured? model? (optional live check); never the key
+
+OpenAI Responses API   (store: false, structured outputs)
 ```
 
-There is no backend. A production version would replace the store's persistence with an API and database, and replace the engines' simulated AI with model calls (see *Simulated versus live*).
+Tasks: `qualify`, `extract`, `draft-message`, `quote`, `assistant`, `receptionist`, `receptionist-caller`, `call-summary`, `visit-findings`.
+
+The API key exists only in the server environment (`OPENAI_API_KEY`). Server modules import `server-only`, so bundling them into browser code fails the build. Customer-supplied text is passed to the model as clearly delimited, untrusted data, and the model's output is constrained by a strict JSON schema with enumerated ids (departments, project managers, catalogue items); the client then checks every id against the real records before using it.
+
+A production version would also move record storage to an API and database (see *Simulated versus live*).
 
 ### Folder map
 
@@ -39,6 +60,9 @@ There is no backend. A production version would replace the store's persistence 
 | `src/components/layout` | Sidebar, top bar, app shell, role-aware navigation (`nav.ts`) |
 | `src/components/{enquiry,quotes,comms,dialogs,demo,charts,shared}` | Feature components |
 | `src/lib/types.ts` | Domain model |
+| `src/lib/server` | Server-only: OpenAI client, AI task definitions, request guards |
+| `src/app/api/ai` | AI route handlers |
+| `src/lib/ai` | Client-side AI calls, context builders, result types, connection status hook |
 | `src/lib/data` | Seed builder, reference data (departments, suburbs, services), catalogue, default settings |
 | `src/lib/demo/steps.ts` | The 16 presenter-guide steps |
 | `tests/unit`, `tests/e2e` | Vitest and Playwright suites |
@@ -47,17 +71,28 @@ There is no backend. A production version would replace the store's persistence 
 
 Customers · Enquiries (with qualification assessment, allocation and status/stage) · Appointments (site visits with checklists, findings, tentative/override state) · Quotations (lines, markup, discount, VAT, revisions, approval and lifecycle) · Projects (milestones, team, expenses, invoices, documents, photos, change orders, snags) · Tasks · Communications · Calls · Automations (with run history) · Employees · Departments · Notifications · Activity · Settings.
 
-## Key engines
+## AI capabilities (OpenAI)
+
+| Capability | Context sent | What the model returns | What the portal does with it |
+|---|---|---|---|
+| **Qualification** | Enquiry, conversation, the 13 configured criteria and weights, service areas, departments, PM candidates with workload | A judgement per criterion (met, partial, missing, concern) with reasons, missing information, risks, departments, recommended PM, explanation | Applies the configured weights and thresholds to compute the 0–100 score and status (*Qualified* ≥ 75 by default, *Needs review*, *Awaiting information*, *Manual review*, *Potentially unsuitable*). Never rejects automatically |
+| **Extraction** | The customer's reply and the enquiry | Budget range, address, suburb, start date, ownership, photographs, wall details, each with confidence | Updates the enquiry and highlights changed fields |
+| **Allocation** | (part of qualification) | Primary and supporting departments; PM with reasons | Shown as a recommendation; staff approve or change it |
+| **Message drafting** | Customer, enquiry, conversation, purpose, channel | Subject and body | Placed in the composer for editing; sending stays simulated |
+| **Quotation draft** | Enquiry, site findings, the catalogue | Catalogue item ids and quantities, optional custom lines, notes | Prices come from the catalogue; custom lines are marked *AI estimate — verify*; the quotation engine computes totals, markup and VAT |
+| **Business assistant** | A snapshot of current records (financials omitted without finance permission), the question and recent history | Answer, the data it was based on, record links, follow-up questions | Links are kept only if they match real records |
+| **Receptionist** | Business details, services, areas, the transcript so far | Next receptionist line, whether the call is complete | Plays the call; a separate summary task captures the caller's details |
+| **Site-visit findings** | Visit, enquiry, the PM's rough notes | Findings, outcome, follow-up actions | Pre-fills the completion form for review |
+
+## Deterministic engines
 
 | Engine | What it does |
 |---|---|
-| **Qualification** | Scores an enquiry from 0 to 100 against 13 configurable, weighted criteria: budget, location and service area, scope, timeline, authority/ownership, photographs, contact details and others. It lists missing information, flags risks (for example structural work), and recommends one of: *Qualified* (score ≥ 75 by default), *Needs review*, *Awaiting information* or *Manual review*. It never rejects automatically. |
-| **Extraction** | Parses a customer reply (simulated) into structured fields: budget range, address and suburb, start date, ownership, photographs, wall details. It reports each field and how confident it is. |
-| **Allocation** | Recommends primary and supporting departments from the service and scope (for example, wall removal adds Architectural Design and Assessment). It recommends a project manager by department fit, area and current workload percentage. |
-| **Communications** | Fills message templates (placeholders such as `{{first}}`, `{{budget}}`, `{{quoteRef}}`), picks the right draft for the situation, and simulates customer replies. |
-| **Quotation** | Calculates totals (lines, markup, discount, VAT, cost and margin). The *AI draft* assembles catalogue lines from the enquiry and site findings. |
-| **Metrics** | Dashboard KPIs, monthly series, project progress, financials, budget variance and schedule risk. |
-| **Assistant** | Detects the intent of a question and answers it from the live records. Every answer gives the data it was based on and links to the records. |
+| **Qualification rules** | `finaliseAssessment` turns the model's per-criterion judgements into the score, status and site-visit readiness using **Settings → Qualification**, so weights and thresholds stay under the business's control |
+| **Quotation** | Calculates totals (lines, markup, discount, VAT, cost and margin) |
+| **Metrics** | Dashboard KPIs, monthly series, project progress, financials, budget variance and schedule risk |
+| **Communications** | Saved message templates (offered as *Insert saved template (no AI)*) and the scripted replies of the fictional customers |
+| **Seed history** | Generates the historical assessments and quotations in the fictional dataset; new work uses OpenAI |
 
 ## Roles and permissions
 
@@ -72,18 +107,18 @@ Configured in **Settings → Permissions** (defaults below). Navigation, page ac
 
 ## Simulated versus live
 
-Nothing in this build connects to an external service.
+The only external service this build connects to is the OpenAI API.
 
 | Capability | In this demonstration | What would be live in production |
 |---|---|---|
 | Sign-in | Simulated; any credentials or **Enter Demo**. Not production security. | SSO or identity provider, MFA, server-side sessions, audit |
 | Data storage | Browser `localStorage`, one user per browser | Hosted database with API, backups and access control |
-| AI qualification, extraction, quotation draft, assistant | Deterministic rules and templates in the browser, labelled *Simulated* | Language-model calls with human approval kept in the workflow |
+| AI qualification, extraction, drafting, quotation, assistant, receptionist, site-visit write-ups | **Live**: OpenAI API via the portal's server, key in `OPENAI_API_KEY` | The same, with per-user authentication on the AI routes and usage monitoring |
 | Customer messages (email, WhatsApp, SMS) | Recorded in the timeline only; never sent | Email provider and WhatsApp Business API |
-| Customer replies | Generated by **Simulate reply** buttons | Inbound webhooks |
-| AI Receptionist | Scripted call transcripts | Telephony and voice-AI provider |
+| Customer replies | Scripted replies from the fictional customers, triggered by **Simulate Customer Reply** (the extraction of the reply is live AI) | Inbound webhooks |
+| AI Receptionist | Live AI receptionist in a typed conversation; the caller is either you or an AI role-playing a fictional caller. No telephone line | Telephony and voice provider connected to the same assistant |
 | Automations | Rules run on demand by **Run test** | Scheduled or event-driven job runner |
-| Integrations (accounting, calendar, storage, maps, etc.) | Configuration screens marked *Simulated*, *Not connected* or *Planned*; no credentials accepted | OAuth connections to the chosen providers |
+| Integrations (accounting, calendar, storage, maps, etc.) | Configuration screens marked *Simulated*, *Not connected* or *Planned*; no credentials accepted (OpenAI is configured through the server environment only) | OAuth connections to the chosen providers |
 | Documents and photos | File names only (simulated uploads) | Object storage |
 | Invoices and payments | Status changes only; no payment details collected | Accounting system integration |
 | PDF quotation | Browser print to PDF | Server-rendered PDF and e-signature |
@@ -91,6 +126,8 @@ Nothing in this build connects to an external service.
 ## Safety principles built in
 
 - All people, companies and contact details are fictional (`example.com`/`example.net` domains, placeholder +27 numbers).
+- AI outputs are labelled with the model that produced them (*OpenAI · model*), and every output is a draft or recommendation.
+- The OpenAI key stays on the server; the browser never receives it.
 - AI recommends and people decide: qualification, allocation, project manager, quotation approval and lost decisions need human action. Out-of-area or low-scoring enquiries go to manual review and are never auto-rejected.
 - Destructive actions are confirmed or can be undone.
 - Internal cost and margin never appear on customer-facing documents.

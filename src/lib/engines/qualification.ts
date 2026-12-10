@@ -1,6 +1,12 @@
-// Simulated AI qualification engine.
-// Uses deterministic rules, keyword matching and structured-data validation — no external AI.
-// The output shape (Assessment) is designed so a real LLM-backed service can be dropped in later.
+// Qualification scoring.
+//
+// Live assessments are produced by OpenAI (see /api/ai/qualify): the model judges every
+// criterion, and `finaliseAssessment` below turns that judgement into a score, status and
+// site-visit readiness using the business's configured weights, thresholds and rules.
+//
+// `evaluateEnquiry` is a rules-based generator used ONLY to create the historical
+// demonstration records in the seed data. It is never used for live assessments.
+import type { QualifyResult } from "@/lib/ai/types";
 import type {
   Assessment,
   CriterionKey,
@@ -237,4 +243,59 @@ export function stageForStatus(status: QualificationStatus, current: Enquiry["st
   if (status === "Awaiting information") return "Awaiting information";
   if (status === "Qualified") return "Qualified";
   return "Under review";
+}
+
+/**
+ * Combine an AI qualification judgement with the configured weights, thresholds and
+ * site-visit rules. The AI decides each criterion's state; the business's settings decide
+ * how much each criterion counts and what score qualifies.
+ */
+export function finaliseAssessment(ai: QualifyResult, enquiry: Enquiry, settings: Settings, departments: Department[], model: string): Omit<Assessment, "id" | "at" | "runById"> {
+  const w = settings.qualification.weights;
+  const byKey = new Map(ai.criteria.map((c) => [c.key, c]));
+  const criteria: CriterionResult[] = CRITERIA.map((meta) => {
+    const c = byKey.get(meta.key);
+    const state: CriterionState = c?.state ?? "missing";
+    const weight = w[meta.key] ?? 0;
+    const credit = meta.key === "siteAssessment" && state === "concern" ? 0.5 : CREDIT[state];
+    return { key: meta.key, label: meta.label, state, detail: c?.detail || "Not assessed.", weight, earned: weight * credit };
+  });
+  const total = criteria.reduce((a, r) => a + r.weight, 0) || 1;
+  const score = Math.round((criteria.reduce((a, r) => a + r.earned, 0) / total) * 100);
+
+  const q = settings.qualification;
+  let status: QualificationStatus;
+  if (enquiry.status === "Qualified") status = "Qualified";
+  else if ((ai.outsideServiceArea && q.restrictToServiceAreas) || ai.budgetSeverelyBelowGuideline) status = "Potentially unsuitable";
+  else if (score >= q.qualifiedThreshold) status = "Ready for qualification approval";
+  else if (score >= q.reviewThreshold) status = "Requires manual review";
+  else status = "Awaiting information";
+
+  const state = (k: CriterionKey) => criteria.find((c) => c.key === k)?.state;
+  const hasBudget = Boolean(enquiry.budgetMax ?? enquiry.budgetMin) || state("budget") === "met";
+  const authOk = enquiry.ownership === "Confirmed" || state("authority") === "met";
+  const siteVisitReady = score >= q.siteVisitMinScore && (!q.requireBudgetForVisit || hasBudget) && (!q.requireAuthorityForVisit || authOk);
+
+  const depIds = new Set(departments.map((d) => d.id));
+  const met = criteria.filter((c) => c.state === "met").length;
+  const counts = `Score ${score}/100 — ${met} of ${criteria.length} criteria fully satisfied, ${criteria.filter((c) => c.state === "partial").length} partial, ${criteria.filter((c) => c.state === "concern").length} flagged, ${criteria.filter((c) => c.state === "missing").length} missing.`;
+  return {
+    score,
+    status,
+    summary: ai.summary,
+    provided: ai.provided,
+    missing: ai.missing,
+    concerns: ai.concerns,
+    criteria,
+    explanation: `${counts} ${ai.explanation} This is a recommendation only — staff make the final qualification decision.`,
+    recommendedDepartmentId: depIds.has(ai.recommendedDepartmentId) ? ai.recommendedDepartmentId : undefined,
+    supportingDepartmentId: ai.supportingDepartmentId && depIds.has(ai.supportingDepartmentId) && ai.supportingDepartmentId !== ai.recommendedDepartmentId ? ai.supportingDepartmentId : undefined,
+    recommendedAction: ai.recommendedAction,
+    draftMessage: ai.draftMessage,
+    siteVisitReady,
+    model,
+    recommendedPmId: ai.recommendedPmId ?? undefined,
+    allocationReasons: ai.allocationReasons,
+    pmReasons: ai.pmReasons,
+  };
 }

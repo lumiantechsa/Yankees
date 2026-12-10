@@ -1,5 +1,6 @@
-// Simulated communications: AI-drafted messages from local templates and simulated customer replies.
-// Nothing here sends real email or WhatsApp messages.
+// Communications helpers: fill the business's saved message templates (no AI), choose a
+// suitable message type, and provide the scripted replies of the demonstration customers.
+// AI-written drafts come from OpenAI (/api/ai/draft-message). Nothing here sends real messages.
 import type { Customer, Enquiry, MessageTemplate, Project, Quotation, Settings, Appointment } from "@/lib/types";
 import { budgetLabel, fmtDate, fmtTime, rand } from "@/lib/utils";
 

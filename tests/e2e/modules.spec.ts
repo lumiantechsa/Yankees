@@ -21,14 +21,19 @@ test("assistant answers a suggested question with linked records", async ({ page
   await freshStart(page, "director");
   await page.goto("/assistant");
   await page.getByTestId("suggested-question").first().click();
-  await expect(page.getByTestId("assistant-answer").first()).toBeVisible({ timeout: 8000 });
+  const answer = page.getByTestId("assistant-answer").first();
+  await expect(answer).toContainText("Sarah Mitchell", { timeout: 30_000 });
+  // Only links to records that exist are shown.
+  await expect(answer.locator('a[href="/enquiries/enq-sarah"]')).toBeVisible();
+  await expect(answer.locator('a[href*="does-not-exist"]')).toHaveCount(0);
 });
 
 test("receptionist call creates a telephone enquiry", async ({ page }) => {
   await freshStart(page, "director");
   await page.goto("/receptionist");
   await page.getByTestId("simulate-call").click();
-  await page.getByTestId("save-call").click({ timeout: 20_000 });
+  await expect(page.getByTestId("call-transcript")).toContainText("Yankees Projects", { timeout: 30_000 });
+  await page.getByTestId("save-call").click({ timeout: 60_000 });
   await page.getByTestId("call-enquiry-link").click();
   await page.waitForURL("**/enquiries/*");
   await expect(page.getByTestId("enquiry-detail")).toBeVisible();

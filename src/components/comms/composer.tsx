@@ -1,13 +1,15 @@
 "use client";
 import { useState } from "react";
-import { Mail, MessageCircle, Send, Sparkles, StickyNote, ChevronDown, Phone } from "lucide-react";
+import { Mail, MessageCircle, Send, Sparkles, StickyNote, ChevronDown, Phone, Loader2, FileText } from "lucide-react";
 import { toast } from "sonner";
 import type { Channel } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { draftFromTemplate, suggestDraftKind, type DraftKind } from "@/lib/engines/communications";
 import { Button, Input, NativeSelect, Textarea } from "@/components/ui/primitives";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger, Segmented } from "@/components/ui/overlays";
-import { DemoTag } from "@/components/shared";
+import { AIBadge } from "@/components/shared";
+import { draftCustomerMessage } from "@/lib/ai/actions";
+import { aiErrorMessage } from "@/lib/ai/client";
 
 const KIND_LABEL: Record<DraftKind, string> = {
   acknowledgement: "Initial enquiry acknowledgement",
@@ -52,6 +54,8 @@ export function Composer({
   const [body, setBody] = useState(initialBody);
   const [subject, setSubject] = useState(enquiry ? `Your ${enquiry.service.toLowerCase()} enquiry (${enquiry.ref})` : project ? `${project.name} — update` : "");
   const [isAi, setIsAi] = useState(aiDrafted);
+  const [aiModel, setAiModel] = useState<string | undefined>(undefined);
+  const [drafting, setDrafting] = useState(false);
   const [followUp, setFollowUp] = useState(enquiry ? String(settings.comms.followUpDays) : "0");
 
   const ctx = () => {
@@ -61,14 +65,27 @@ export function Composer({
     return { customer, enquiry, project, quotation, appointment, settings, pmName: employees.find((e) => e.id === pmId)?.name };
   };
 
-  const draft = (kind?: DraftKind) => {
-    const c = ctx();
-    const k = kind ?? autoKind ?? suggestDraftKind(c);
-    const latest = enquiry?.assessments[enquiry.assessments.length - 1];
-    const text = k === "missing-info" && latest ? latest.draftMessage : draftFromTemplate(k, c);
-    setBody(text);
-    setIsAi(true);
-    toast.message("AI draft generated", { description: `${KIND_LABEL[k]} — review before sending.` });
+  const draft = async (kind?: DraftKind) => {
+    const k = kind ?? autoKind ?? suggestDraftKind(ctx());
+    const ch = channel === "Internal" || channel === "Phone" ? "Email" : channel;
+    setDrafting(true);
+    try {
+      const r = await draftCustomerMessage({ purpose: KIND_LABEL[k], kind: k === "custom" ? undefined : k, channel: ch, customerId, enquiryId, projectId });
+      setBody(r.body);
+      if (r.subject && ch === "Email") setSubject(r.subject);
+      setIsAi(true);
+      setAiModel(r.model);
+      toast.message("AI draft ready", { description: `${KIND_LABEL[k]} — review before sending.` });
+    } catch (e) {
+      toast.error("AI drafting failed", { description: aiErrorMessage(e) });
+    } finally {
+      setDrafting(false);
+    }
+  };
+
+  const insertTemplate = (k: DraftKind) => {
+    setBody(draftFromTemplate(k, ctx()));
+    setIsAi(false);
   };
 
   const send = () => {
@@ -93,23 +110,35 @@ export function Composer({
             { value: "Internal", label: <><StickyNote /> Internal</> },
           ]}
         />
-        {isAi && <DemoTag>AI draft · review before sending</DemoTag>}
+        {isAi && (
+          <span className="inline-flex items-center gap-1.5 text-[11px] text-muted">
+            AI draft · review before sending <AIBadge model={aiModel} />
+          </span>
+        )}
         <DropdownMenu>
           <DropdownMenuTrigger asChild>
-            <Button variant="outline" size="xs" className="ml-auto" data-testid="ai-draft">
-              <Sparkles className="text-accent-brand" /> AI Draft Response <ChevronDown />
+            <Button variant="outline" size="xs" className="ml-auto" disabled={drafting} data-testid="ai-draft">
+              {drafting ? <Loader2 className="animate-spin" /> : <Sparkles className="text-accent-brand" />} {drafting ? "Drafting…" : "AI Draft Response"} <ChevronDown />
             </Button>
           </DropdownMenuTrigger>
-          <DropdownMenuContent className="w-64">
-            <DropdownMenuItem onSelect={() => draft()}>
+          <DropdownMenuContent className="max-h-[70vh] w-72 overflow-y-auto">
+            <DropdownMenuItem onSelect={() => draft()} data-testid="ai-draft-suggest">
               <Sparkles /> Suggest best response
             </DropdownMenuItem>
-            <DropdownMenuLabel>Templates</DropdownMenuLabel>
+            <DropdownMenuLabel>Write with AI</DropdownMenuLabel>
             {(Object.keys(KIND_LABEL) as DraftKind[])
               .filter((k) => k !== "custom")
               .map((k) => (
                 <DropdownMenuItem key={k} onSelect={() => draft(k)}>
-                  {KIND_LABEL[k]}
+                  <Sparkles /> {KIND_LABEL[k]}
+                </DropdownMenuItem>
+              ))}
+            <DropdownMenuLabel>Insert saved template (no AI)</DropdownMenuLabel>
+            {(Object.keys(KIND_LABEL) as DraftKind[])
+              .filter((k) => k !== "custom")
+              .map((k) => (
+                <DropdownMenuItem key={`t-${k}`} onSelect={() => insertTemplate(k)}>
+                  <FileText /> {KIND_LABEL[k]}
                 </DropdownMenuItem>
               ))}
           </DropdownMenuContent>

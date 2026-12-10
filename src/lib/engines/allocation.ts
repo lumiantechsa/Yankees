@@ -1,5 +1,5 @@
-// Simulated allocation engine: recommends departments and a project manager.
-// Deterministic scoring — designed so a real model or rules service can replace it later.
+// Allocation helpers: workload calculation and candidate ranking from live records.
+// Live department/PM recommendations come from the OpenAI qualification task; this ranking orders the candidate list and seeds history.
 import type { DataState, Employee, Enquiry, ID, ServiceType } from "@/lib/types";
 import { SERVICE_DEPARTMENT, SUBURBS } from "@/lib/data/reference";
 

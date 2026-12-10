@@ -1,4 +1,4 @@
-// Quotation calculations and simulated AI draft generation from the catalogue.
+// Quotation calculations. `aiDraftLines` is a rules-based generator used only for seed history; live AI drafts come from OpenAI (/api/ai/quote).
 import type { CatalogueItem, Enquiry, Quotation, QuoteLine, ServiceType } from "@/lib/types";
 import { uid } from "@/lib/utils";
 

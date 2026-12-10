@@ -1,8 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { buildSeed } from "@/lib/data/seed";
 import { evaluateEnquiry } from "@/lib/engines/qualification";
-import { extractFields } from "@/lib/engines/extraction";
-import { SARAH_REPLY, MICHAEL_REPLY } from "@/lib/engines/communications";
 import { recommendProjectManager } from "@/lib/engines/allocation";
 import { quoteTotals, aiDraftLines } from "@/lib/engines/quotation";
 
@@ -48,52 +46,23 @@ describe("seed dataset", () => {
   });
 });
 
-describe("primary scenario — Sarah Mitchell", () => {
-  it("initial assessment finds missing info", () => {
+describe("seed history generator", () => {
+  it("produces plausible historical assessments", () => {
     const a = evaluateEnquiry(ctx("enq-sarah"));
-    expect(a.score).toBeLessThan(40);
-    expect(a.missing).toEqual(expect.arrayContaining(["Customer budget", "Project location", "Expected start date", "Ownership / authority", "Photographs & plans"]));
     expect(a.siteVisitReady).toBe(false);
+    expect(a.missing.length).toBeGreaterThan(0);
+    const m = evaluateEnquiry(ctx("enq-michael"));
+    expect(m.siteVisitReady).toBe(false);
   });
-  it("extracts reply fields", () => {
-    const x = extractFields(SARAH_REPLY);
-    expect(x.suburb).toBe("Bloubergstrand");
-    expect(x.budgetMin).toBe(180000);
-    expect(x.budgetMax).toBe(250000);
-    expect(x.startDate).toBe("February 2027");
-    expect(x.ownership).toBe("Confirmed");
-    expect(x.photos).toBe("Yes");
-    expect(x.plans).toBe("No");
-    expect(x.structural).toBe("Unknown");
-    expect(x.address).toBe("14 Sandpiper Crescent");
-    expect(x.propertyType).toBe("House");
+  it("ranks project managers by department fit and workload", () => {
+    const pms = recommendProjectManager(state, sarah(), "dep-res");
+    expect(pms.length).toBeGreaterThan(1);
+    expect(pms[0].employee.departmentId).toBe("dep-res");
   });
-  it("reassessment increases score and recommends departments", () => {
-    const e = { ...sarah(), ...extractFields(SARAH_REPLY) };
-    const a = evaluateEnquiry({ ...ctx("enq-sarah"), enquiry: e });
-    expect(a.score).toBeGreaterThanOrEqual(75);
-    expect(a.status).toBe("Ready for qualification approval");
-    expect(a.recommendedDepartmentId).toBe("dep-res");
-    expect(a.supportingDepartmentId).toBe("dep-arc");
-    expect(a.explanation).toMatch(/structural assessment is still required/);
-    const pms = recommendProjectManager(state, e, "dep-res");
-    expect(pms[0].employee.id).toBe("emp-pm-daniel");
-    const lines = aiDraftLines(e, state.catalogue);
-    const t = quoteTotals({ lines, markupPct: 0, discountPct: 0, includeVat: true }, 15);
-    expect(t.total).toBeGreaterThan(150000);
-    expect(t.total).toBeLessThan(300000);
-  });
-});
-
-describe("secondary scenario — Michael Adams", () => {
-  it("is not site-visit ready", () => {
-    const a = evaluateEnquiry(ctx("enq-michael"));
-    expect(a.siteVisitReady).toBe(false);
-    expect(a.missing).toEqual(expect.arrayContaining(["Customer budget", "Project scope", "Expected start date", "Ownership / authority"]));
-  });
-  it("reply extraction", () => {
-    const x = extractFields(MICHAEL_REPLY);
-    expect(x.budgetMin).toBe(700000);
-    expect(x.ownership).toBe("Confirmed");
+  it("calculates quotation totals with markup, discount and VAT", () => {
+    const lines = aiDraftLines(sarah(), state.catalogue);
+    const base = quoteTotals({ lines, markupPct: 0, discountPct: 0, includeVat: false }, 15);
+    const t = quoteTotals({ lines, markupPct: 10, discountPct: 5, includeVat: true }, 15);
+    expect(t.total).toBeCloseTo(base.net * 1.1 * 0.95 * 1.15, -1);
   });
 });

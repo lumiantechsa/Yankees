@@ -4,7 +4,7 @@ import Link from "next/link";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import {
   Archive, ArchiveRestore, ArrowRight, Building2, CalendarPlus, CheckCircle2, FilePlus2, FolderPlus, Mail, MapPin, MoreHorizontal, Pencil, Phone,
-  Reply, Sparkles, ThumbsDown, UserCog, Wand2, ListPlus,
+  Loader2, Reply, Sparkles, ThumbsDown, UserCog, Wand2, ListPlus,
 } from "lucide-react";
 import { toast } from "sonner";
 import type { Enquiry } from "@/lib/types";
@@ -13,13 +13,15 @@ import { useUI } from "@/lib/store/ui";
 import { usePermissions } from "@/lib/hooks";
 import { Button, Card, CardContent, CardHeader, CardTitle, Textarea } from "@/components/ui/primitives";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/overlays";
-import { ActivityTimeline, AttachmentGrid, Avatar, Badge, EmployeeAvatar, EmptyState, InfoRow, PriorityBadge, ScorePill, SourceLabel, StatusBadge } from "@/components/shared";
+import { ActivityTimeline, AIBadge, AttachmentGrid, Avatar, Badge, EmployeeAvatar, EmptyState, InfoRow, PriorityBadge, ScorePill, SourceLabel, StatusBadge } from "@/components/shared";
 import { QualificationPanel } from "@/components/enquiry/qualification-panel";
 import { AssignDialog, useAllocation } from "@/components/enquiry/assign-dialog";
 import { EditEnquiryDialog, LostDialog } from "@/components/enquiry/edit-dialog";
 import { Composer, MessageBubble } from "@/components/comms/composer";
 import { budgetLabel, cn, fmtDate, fmtDateTime, fmtRelative, rand } from "@/lib/utils";
 import { quoteTotals } from "@/lib/engines/quotation";
+import { receiveReplyAndExtract } from "@/lib/ai/actions";
+import { aiErrorMessage } from "@/lib/ai/client";
 
 export default function Page() {
   return (
@@ -63,7 +65,6 @@ function EnquiryView({ e }: { e: Enquiry }) {
   const project = useApp((s) => s.projects.find((p) => p.id === e.projectId));
   const employees = useApp((s) => s.employees);
   const vatRate = useApp((s) => s.settings.finance.vatRate);
-  const simulateReply = useApp((s) => s.simulateReply);
   const archive = useApp((s) => s.archiveEnquiry);
   const addNote = useApp((s) => s.addEnquiryNote);
   const assignEnquiry = useApp((s) => s.assignEnquiry);
@@ -78,6 +79,7 @@ function EnquiryView({ e }: { e: Enquiry }) {
   const [losing, setLosing] = useState(false);
   const [note, setNote] = useState("");
   const [extracted, setExtracted] = useState<string[] | null>(null);
+  const [extracting, setExtracting] = useState(false);
   const [tab, setTab] = useState("conversation");
   const composerRef = useRef<HTMLDivElement>(null);
 
@@ -127,12 +129,18 @@ function EnquiryView({ e }: { e: Enquiry }) {
     return null;
   })();
 
-  function doSimulate() {
-    const r = simulateReply(e.id);
-    if (r) {
+  async function doSimulate() {
+    if (extracting) return;
+    setExtracting(true);
+    setTab("conversation");
+    try {
+      const r = await receiveReplyAndExtract(e.id);
       setExtracted(r.extracted);
-      setTab("conversation");
-      toast.success("Customer reply received (simulated)", { description: `${r.extracted.length} fields extracted and populated automatically.` });
+      toast.success("Customer reply received", { description: `OpenAI extracted ${r.extracted.length} fields and updated the enquiry.` });
+    } catch (err) {
+      toast.error("AI extraction failed", { description: `${aiErrorMessage(err)} The reply was saved; edit the enquiry fields manually if needed.` });
+    } finally {
+      setExtracting(false);
     }
   }
   function doCreateProject() {
@@ -252,8 +260,8 @@ function EnquiryView({ e }: { e: Enquiry }) {
                   <p className="text-xs text-muted">{awaitingReply ? `Message sent ${fmtRelative(lastOut!.at)} — awaiting reply` : "AI-suggested response based on the latest assessment. Review and edit before sending."}</p>
                 </div>
                 {awaitingReply && (
-                  <Button size="sm" variant="accent" onClick={doSimulate} data-testid="simulate-reply">
-                    <Reply /> Simulate Customer Reply
+                  <Button size="sm" variant="accent" onClick={doSimulate} disabled={extracting} data-testid="simulate-reply" title="Demonstration: adds a reply from the simulated customer, then OpenAI extracts the details">
+                    {extracting ? <Loader2 className="animate-spin" /> : <Reply />} {extracting ? "Extracting with AI…" : "Simulate Customer Reply"}
                   </Button>
                 )}
               </CardHeader>
@@ -292,7 +300,7 @@ function EnquiryView({ e }: { e: Enquiry }) {
               <CardHeader>
                 <div>
                   <CardTitle className="flex items-center gap-2">
-                    <Sparkles className="size-4 text-accent-brand" /> Department & project manager allocation
+                    <Sparkles className="size-4 text-accent-brand" /> Department & project manager allocation {alloc.aiModel && !e.assignedPmId && <AIBadge model={alloc.aiModel} />}
                   </CardTitle>
                   <p className="text-xs text-muted">{e.assignedPmId ? "Current allocation" : "Recommendation — approve or change"}</p>
                 </div>

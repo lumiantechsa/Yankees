@@ -1,108 +1,68 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { Bot, CheckCircle2, Clock, Headphones, Loader2, Phone, PhoneCall, PhoneOff, PlayCircle, Settings2, UserRound } from "lucide-react";
+import { Bot, CheckCircle2, Clock, Headphones, Loader2, Phone, PhoneCall, PhoneOff, PlayCircle, Send, Settings2, UserRound } from "lucide-react";
 import { toast } from "sonner";
-import type { CallRecord, ServiceType } from "@/lib/types";
+import type { CallRecord } from "@/lib/types";
 import { useApp } from "@/lib/store";
-import { Button, Card, CardContent, CardHeader, CardTitle, Field, NativeSelect, Switch, Table, TBody, TD, TH, THead, TR } from "@/components/ui/primitives";
-import { Badge, DemoTag, EmptyState, InfoRow, Kpi, PageHeader, StatusBadge } from "@/components/shared";
+import { Button, Card, CardContent, CardHeader, CardTitle, Field, Input, NativeSelect, Switch, Table, TBody, TD, TH, THead, TR } from "@/components/ui/primitives";
+import { AIBadge, Badge, DemoTag, EmptyState, InfoRow, Kpi, PageHeader } from "@/components/shared";
+import { receptionistReply, simulatedCallerLine, summariseCall } from "@/lib/ai/actions";
+import { aiErrorMessage } from "@/lib/ai/client";
+import type { CallSummaryResult, TranscriptLine } from "@/lib/ai/types";
 import { cn, fmtDateTime, pct } from "@/lib/utils";
 
-interface Scenario {
+/** Demonstration callers. Only the caller is simulated; every receptionist line is generated live by OpenAI. */
+interface Persona {
   id: string;
   label: string;
-  caller: string;
   phone: string;
-  service: ServiceType;
-  suburb: string;
-  outcome: CallRecord["outcome"];
-  createsEnquiry: boolean;
-  budget?: [number, number];
-  start?: string;
-  lines: { speaker: "AI" | "Caller"; text: string }[];
-  extracted: [string, string][];
+  brief: Record<string, string>;
 }
 
-const SCENARIOS: Scenario[] = [
+const PERSONAS: Persona[] = [
   {
     id: "bathroom",
-    label: "New bathroom renovation enquiry",
-    caller: "Liesl Botha",
+    label: "Homeowner wanting a bathroom renovation",
     phone: "+27 83 555 0142",
-    service: "Bathroom Renovation",
-    suburb: "Tokai",
-    outcome: "Enquiry created",
-    createsEnquiry: true,
-    budget: [90000, 120000],
-    start: "March 2027",
-    lines: [
-      { speaker: "AI", text: "Good afternoon, you've reached Yankees Projects. I'm the virtual receptionist — how can I help you today?" },
-      { speaker: "Caller", text: "Hi, I'd like to get a quote to redo our main bathroom." },
-      { speaker: "AI", text: "Certainly. May I have your name and the suburb where the property is located?" },
-      { speaker: "Caller", text: "It's Liesl Botha, we're in Tokai." },
-      { speaker: "AI", text: "Thank you, Liesl. Tokai is within our service area. Do you own the property, and roughly what budget do you have in mind?" },
-      { speaker: "Caller", text: "Yes, we own it. We're thinking somewhere between ninety and a hundred and twenty thousand rand." },
-      { speaker: "AI", text: "That's helpful. When would you ideally like the work to start?" },
-      { speaker: "Caller", text: "Around March next year, if possible." },
-      { speaker: "AI", text: "Lovely. I've captured your enquiry and a project manager will contact you within one business day. Could you WhatsApp us a few photos of the bathroom?" },
-      { speaker: "Caller", text: "Sure, I'll send them this evening. Thanks!" },
-    ],
-    extracted: [
-      ["Caller", "Liesl Botha"],
-      ["Service", "Bathroom Renovation"],
-      ["Suburb", "Tokai (in service area)"],
-      ["Ownership", "Confirmed"],
-      ["Budget", "R 90,000 – R 120,000"],
-      ["Start", "March 2027"],
-      ["Photos", "To follow via WhatsApp"],
-    ],
+    brief: {
+      name: "Liesl Botha",
+      email: "liesl.botha@example.com",
+      need: "Renovate the main bathroom of the family home: new shower instead of the bath, new vanity, retiling",
+      location: "14 Orange Grove Road, Tokai",
+      ownership: "Owns the house with her husband",
+      budget: "About R 90,000 to R 120,000",
+      timing: "Would like to start around March 2027",
+      photos: "Happy to WhatsApp photos this evening",
+      manner: "Friendly and chatty",
+    },
   },
   {
     id: "callback",
-    label: "Busy caller requests a callback",
-    caller: "Thabo Nkosi",
+    label: "Busy office manager asking for a callback",
     phone: "+27 72 555 0388",
-    service: "Commercial Renovation",
-    suburb: "Century City",
-    outcome: "Callback requested",
-    createsEnquiry: false,
-    lines: [
-      { speaker: "AI", text: "Good morning, Yankees Projects, virtual receptionist speaking. How may I assist?" },
-      { speaker: "Caller", text: "Morning — I manage an office in Century City and we need the reception refurbished. I'm in between meetings though." },
-      { speaker: "AI", text: "No problem. Would you like a project manager to call you back? What time suits you?" },
-      { speaker: "Caller", text: "After two this afternoon would be great. It's Thabo Nkosi." },
-      { speaker: "AI", text: "Thank you, Thabo. I've scheduled a callback for after 14:00 today." },
-    ],
-    extracted: [
-      ["Caller", "Thabo Nkosi"],
-      ["Service", "Commercial Renovation"],
-      ["Suburb", "Century City"],
-      ["Request", "Callback after 14:00"],
-    ],
+    brief: {
+      name: "Thabo Nkosi",
+      company: "Office manager at a financial services firm",
+      need: "Refurbish the office reception area and meeting room",
+      location: "Century City",
+      timing: "Between meetings; wants a project manager to call back after 14:00 today",
+      manner: "Polite but in a hurry; keeps answers short",
+    },
   },
   {
     id: "outside",
     label: "Caller outside the service area",
-    caller: "Marius de Klerk",
     phone: "+27 84 555 0611",
-    service: "Building Alterations",
-    suburb: "Hermanus",
-    outcome: "Not suitable",
-    createsEnquiry: false,
-    lines: [
-      { speaker: "AI", text: "Good day, Yankees Projects. How can I help?" },
-      { speaker: "Caller", text: "I want to add a second garage to my house in Hermanus." },
-      { speaker: "AI", text: "Thank you. Hermanus falls outside our standard service area, so I'll pass this to the office for a manual review rather than declining it. May I take your name?" },
-      { speaker: "Caller", text: "Marius de Klerk." },
-      { speaker: "AI", text: "Thanks Marius — someone from the office will let you know whether we can assist." },
-    ],
-    extracted: [
-      ["Caller", "Marius de Klerk"],
-      ["Service", "Building Alterations"],
-      ["Suburb", "Hermanus (outside service area)"],
-      ["Action", "Manual review — not auto-rejected"],
-    ],
+    brief: {
+      name: "Marius de Klerk",
+      need: "Build a second garage next to the house",
+      location: "Hermanus",
+      ownership: "Owns the property",
+      budget: "Roughly R 250,000",
+      timing: "Before winter next year",
+      manner: "Direct, a little sceptical",
+    },
   },
 ];
 
@@ -120,7 +80,7 @@ export default function ReceptionistPage() {
         title="AI Receptionist"
         description={
           <span className="inline-flex flex-wrap items-center gap-2">
-            Answers calls, captures enquiry details and books callbacks — 24/7. <DemoTag>Simulated — no telephone calls are placed or received</DemoTag>
+            Answers calls, captures enquiry details and books callbacks — 24/7. Conversations are generated live by OpenAI. <DemoTag>No telephone line connected — calls are typed or role-played</DemoTag>
           </span>
         }
       />
@@ -145,7 +105,7 @@ export default function ReceptionistPage() {
             <label className="flex items-center justify-between">
               Only after business hours <Switch checked={afterHoursOnly} onCheckedChange={setAfterHoursOnly} />
             </label>
-            <InfoRow label="Greeting" value="“Good day, you've reached Yankees Projects…”" />
+            <InfoRow label="Greeting" value="Generated by OpenAI for each call" />
             <InfoRow label="Escalation" value="Urgent or unhappy callers → Office administrator" />
             <InfoRow label="Never" value="Quotes prices, rejects callers or takes payments" />
             <p className="rounded-md bg-slate-50 p-2.5 text-xs text-muted">In production this would connect to a telephony provider (see Integrations). Callers outside the service area are always routed for manual review.</p>
@@ -242,65 +202,154 @@ function Transcript({ lines }: { lines: { speaker: "AI" | "Caller"; text: string
 
 function Simulator() {
   const addCall = useApp((s) => s.addCall);
-  const [scenarioId, setScenarioId] = useState(SCENARIOS[0].id);
-  const [shown, setShown] = useState(0);
-  const [phase, setPhase] = useState<"idle" | "ringing" | "live" | "ended">("idle");
+  const [personaId, setPersonaId] = useState(PERSONAS[0].id);
+  const [mode, setMode] = useState<"auto" | "manual">("auto");
+  const [lines, setLines] = useState<TranscriptLine[]>([]);
+  const [phase, setPhase] = useState<"idle" | "live" | "summarising" | "ended">("idle");
+  const [waiting, setWaiting] = useState<"AI" | "Caller" | null>(null);
+  const [input, setInput] = useState("");
+  const [summary, setSummary] = useState<(CallSummaryResult & { model: string }) | null>(null);
+  const [model, setModel] = useState<string | undefined>(undefined);
   const [result, setResult] = useState<{ enquiryId?: string } | null>(null);
-  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
-  const sc = useMemo(() => SCENARIOS.find((s) => s.id === scenarioId)!, [scenarioId]);
+  const [error, setError] = useState<string | null>(null);
+  const run = useRef(0);
+  const startedAt = useRef(0);
+  const persona = PERSONAS.find((p) => p.id === personaId)!;
+  const phone = mode === "auto" ? persona.phone : "+27 82 555 0100";
 
-  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+  useEffect(() => () => void (run.current += 1), []);
 
-  const start = () => {
-    timers.current.forEach(clearTimeout);
+  const fail = (e: unknown) => {
+    setError(aiErrorMessage(e));
+    setWaiting(null);
+    setPhase((p) => (p === "idle" ? p : "ended"));
+  };
+
+  const finish = async (transcript: TranscriptLine[], id: number) => {
+    if (id !== run.current) return;
+    setPhase("summarising");
+    setWaiting(null);
+    try {
+      const sm = await summariseCall(transcript, phone);
+      if (id !== run.current) return;
+      setSummary(sm);
+      setPhase("ended");
+    } catch (e) {
+      if (id === run.current) fail(e);
+    }
+  };
+
+  const receptionistTurn = async (transcript: TranscriptLine[], id: number) => {
+    setWaiting("AI");
+    const r = await receptionistReply(transcript);
+    if (id !== run.current) return null;
+    setModel(r.model);
+    const next = [...transcript, { speaker: "AI" as const, text: r.reply }];
+    setLines(next);
+    setWaiting(null);
+    return { next, end: r.endCall };
+  };
+
+  const start = async () => {
+    const id = (run.current += 1);
+    startedAt.current = Date.now();
+    setLines([]);
+    setSummary(null);
     setResult(null);
-    setShown(0);
-    setPhase("ringing");
-    timers.current.push(setTimeout(() => setPhase("live"), 900));
-    sc.lines.forEach((_, i) => timers.current.push(setTimeout(() => setShown(i + 1), 900 + (i + 1) * 650)));
-    timers.current.push(setTimeout(() => setPhase("ended"), 900 + (sc.lines.length + 1) * 650));
+    setError(null);
+    setPhase("live");
+    try {
+      let t = await receptionistTurn([], id);
+      if (!t || mode === "manual") return;
+      // Auto mode: the simulated caller and the AI receptionist take turns.
+      for (let turn = 0; turn < 9; turn++) {
+        setWaiting("Caller");
+        const c = await simulatedCallerLine(persona.brief, t.next);
+        if (id !== run.current) return;
+        const withCaller = [...t.next, { speaker: "Caller" as const, text: c.line }];
+        setLines(withCaller);
+        if (c.hangUp) return finish(withCaller, id);
+        t = await receptionistTurn(withCaller, id);
+        if (!t) return;
+        if (t.end) return finish(t.next, id);
+      }
+      return finish(t.next, id);
+    } catch (e) {
+      if (id === run.current) fail(e);
+    }
+  };
+
+  const say = async () => {
+    const text = input.trim();
+    if (!text || waiting) return;
+    const id = run.current;
+    const withCaller = [...lines, { speaker: "Caller" as const, text }];
+    setLines(withCaller);
+    setInput("");
+    try {
+      const t = await receptionistTurn(withCaller, id);
+      if (t?.end) await finish(t.next, id);
+    } catch (e) {
+      fail(e);
+    }
+  };
+
+  const reset = () => {
+    run.current += 1;
+    setPhase("idle");
+    setLines([]);
+    setSummary(null);
+    setResult(null);
+    setError(null);
+    setWaiting(null);
   };
 
   const save = () => {
+    if (!summary) return;
+    const createsEnquiry = summary.outcome === "Enquiry created" && Boolean(summary.service);
     const record: Omit<CallRecord, "id"> = {
-      callerName: sc.caller,
-      phone: sc.phone,
+      callerName: summary.callerName || "Unknown caller",
+      phone,
       at: new Date().toISOString(),
-      durationSec: 60 + sc.lines.length * 14,
-      outcome: sc.outcome,
-      service: sc.service,
-      suburb: sc.suburb,
-      transcript: sc.lines,
-      summary: sc.extracted.map(([k, v]) => `${k}: ${v}`).join(" · "),
-      recommendedAction: sc.outcome === "Enquiry created" ? "Run qualification and request photographs" : sc.outcome === "Callback requested" ? "Call back after 14:00 today" : "Manual review — outside service area",
+      durationSec: Math.max(30, Math.round((Date.now() - startedAt.current) / 1000)),
+      outcome: summary.outcome,
+      service: summary.service ?? undefined,
+      suburb: summary.suburb ?? undefined,
+      transcript: lines,
+      summary: summary.summary,
+      recommendedAction: summary.recommendedAction,
     };
+    const q = summary.enquiry;
     const r = addCall(
       record,
-      sc.createsEnquiry
+      createsEnquiry
         ? {
-            customer: { name: sc.caller, email: `${sc.caller.toLowerCase().replace(/[^a-z]+/g, ".")}@example.com`, phone: sc.phone, type: "Residential" },
+            customer: { name: record.callerName, email: q.email || `${record.callerName.toLowerCase().replace(/[^a-z]+/g, ".").replace(/^\.|\.$/g, "")}@example.com`, phone, type: q.customerType },
             source: "Telephone",
-            service: sc.service,
-            message: sc.lines.filter((l) => l.speaker === "Caller").map((l) => l.text).join(" "),
+            service: summary.service!,
+            message: q.message,
             priority: "Medium",
-            suburb: sc.suburb,
-            budgetMin: sc.budget?.[0],
-            budgetMax: sc.budget?.[1],
-            startDate: sc.start,
-            ownership: "Confirmed",
-            photos: "Yes",
+            suburb: summary.suburb ?? undefined,
+            propertyType: q.propertyType ?? undefined,
+            budgetMin: q.budgetMin ?? undefined,
+            budgetMax: q.budgetMax ?? undefined,
+            startDate: q.startDate ?? undefined,
+            ownership: q.ownership ?? undefined,
+            photos: q.photos ?? undefined,
           }
         : undefined,
     );
     setResult({ enquiryId: r.enquiryId });
-    toast.success(sc.createsEnquiry ? "Call logged and enquiry created" : "Call logged", { description: sc.createsEnquiry ? "The enquiry is now in the inbox, ready for AI qualification." : record.recommendedAction });
+    toast.success(createsEnquiry ? "Call logged and enquiry created" : "Call logged", { description: createsEnquiry ? "The enquiry is now in the inbox, ready for AI qualification." : record.recommendedAction });
   };
+
+  const busy = phase === "live" || phase === "summarising";
 
   return (
     <Card>
       <CardHeader>
-        <CardTitle className="flex items-center gap-2">
-          <Headphones className="size-4 text-slate-400" /> Call simulation
+        <CardTitle className="flex flex-wrap items-center gap-2">
+          <Headphones className="size-4 text-slate-400" /> Talk to the AI receptionist <AIBadge model={model} />
         </CardTitle>
         {phase === "live" && (
           <span className="flex items-center gap-1.5 text-xs font-medium text-emerald-700">
@@ -310,53 +359,101 @@ function Simulator() {
       </CardHeader>
       <CardContent className="space-y-3">
         <div className="flex flex-wrap items-end gap-2">
-          <Field label="Scenario" className="min-w-[240px] flex-1">
-            <NativeSelect value={scenarioId} onChange={(e) => (setScenarioId(e.target.value), setPhase("idle"), setShown(0), setResult(null))} disabled={phase === "live" || phase === "ringing"}>
-              {SCENARIOS.map((s) => (
-                <option key={s.id} value={s.id}>
-                  {s.label}
-                </option>
-              ))}
+          <Field label="Caller" className="min-w-[180px]">
+            <NativeSelect value={mode} onChange={(e) => (setMode(e.target.value as "auto" | "manual"), reset())} disabled={busy} data-testid="call-mode">
+              <option value="auto">Simulated caller (AI role-play)</option>
+              <option value="manual">I will play the caller</option>
             </NativeSelect>
           </Field>
-          <Button variant="accent" onClick={start} disabled={phase === "live" || phase === "ringing"} data-testid="simulate-call">
-            {phase === "ringing" ? <Loader2 className="animate-spin" /> : <PlayCircle />} {phase === "ended" ? "Replay call" : "Simulate incoming call"}
+          {mode === "auto" && (
+            <Field label="Caller scenario" className="min-w-[220px] flex-1">
+              <NativeSelect value={personaId} onChange={(e) => (setPersonaId(e.target.value), reset())} disabled={busy}>
+                {PERSONAS.map((s) => (
+                  <option key={s.id} value={s.id}>
+                    {s.label}
+                  </option>
+                ))}
+              </NativeSelect>
+            </Field>
+          )}
+          <Button variant="accent" onClick={start} disabled={busy} data-testid="simulate-call">
+            {busy ? <Loader2 className="animate-spin" /> : <PlayCircle />} {phase === "ended" ? "Start a new call" : "Start call"}
           </Button>
+          {phase === "live" && mode === "manual" && (
+            <Button variant="outline" onClick={() => finish(lines, run.current)} disabled={Boolean(waiting) || lines.length < 2} data-testid="end-call">
+              <PhoneOff /> End call
+            </Button>
+          )}
         </div>
+        <p className="text-[11px] text-muted">
+          Every receptionist line is generated live by OpenAI. {mode === "auto" ? "The caller is an AI role-play of a fictional customer, for demonstration." : "Type what a caller would say."} No telephone call is placed.
+        </p>
         {phase === "idle" ? (
-          <div className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted">Choose a scenario and start the simulated call.</div>
+          <div className="rounded-lg border border-dashed border-border py-10 text-center text-sm text-muted">Start a call to hear how the receptionist handles it.</div>
         ) : (
-          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_220px]">
-            <div className="max-h-[360px] min-h-[200px] overflow-y-auto rounded-lg border border-border p-3 scrollbar-thin" data-testid="call-transcript">
-              {phase === "ringing" && (
-                <p className="flex items-center gap-2 text-sm text-muted">
-                  <PhoneCall className="size-4 animate-bounce" /> Incoming call from {sc.phone}…
-                </p>
+          <div className="grid gap-3 lg:grid-cols-[minmax(0,1fr)_240px]">
+            <div className="space-y-2">
+              <div className="max-h-[380px] min-h-[200px] overflow-y-auto rounded-lg border border-border p-3 scrollbar-thin" data-testid="call-transcript">
+                <Transcript lines={lines} />
+                {waiting && (
+                  <p className="mt-2 flex items-center gap-2 text-xs text-muted">
+                    <Loader2 className="size-3.5 animate-spin" /> {waiting === "AI" ? "Receptionist is responding…" : "Caller is speaking…"}
+                  </p>
+                )}
+                {phase === "summarising" && (
+                  <p className="mt-3 flex items-center gap-1.5 text-xs text-muted">
+                    <Loader2 className="size-3.5 animate-spin" /> Call ended — summarising with OpenAI…
+                  </p>
+                )}
+                {phase === "ended" && !error && (
+                  <p className="mt-3 flex items-center gap-1.5 text-xs text-muted">
+                    <PhoneOff className="size-3.5" /> Call ended
+                  </p>
+                )}
+              </div>
+              {phase === "live" && mode === "manual" && (
+                <form
+                  className="flex gap-2"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    say();
+                  }}
+                >
+                  <Input value={input} onChange={(e) => setInput(e.target.value)} placeholder="Say something as the caller…" disabled={Boolean(waiting)} data-testid="caller-input" />
+                  <Button type="submit" disabled={!input.trim() || Boolean(waiting)} data-testid="caller-send">
+                    <Send /> Say
+                  </Button>
+                </form>
               )}
-              <Transcript lines={sc.lines.slice(0, shown)} />
-              {phase === "ended" && (
-                <p className="mt-3 flex items-center gap-1.5 text-xs text-muted">
-                  <PhoneOff className="size-3.5" /> Call ended
+              {error && (
+                <p className="rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" data-testid="ai-error">
+                  {error}
                 </p>
               )}
             </div>
-            <div className="space-y-2 rounded-lg bg-slate-50 p-3">
+            <div className="space-y-2 rounded-lg bg-slate-50 p-3" data-testid="call-captured">
               <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">Captured details</p>
-              {sc.extracted.slice(0, Math.ceil((shown / sc.lines.length) * sc.extracted.length)).map(([k, v]) => (
-                <div key={k} className="text-xs">
-                  <p className="text-muted">{k}</p>
-                  <p className="font-medium text-slate-800">{v}</p>
-                </div>
-              ))}
-              {phase === "ended" && (
-                <div className="border-t border-border pt-2">
-                  <StatusBadge status={sc.outcome === "Enquiry created" ? "Qualified" : sc.outcome === "Callback requested" ? "Pending" : "Requires manual review"} />
-                </div>
+              {!summary && <p className="text-xs text-muted">{phase === "summarising" ? "Summarising…" : "Captured after the call ends."}</p>}
+              {summary && (
+                <>
+                  {summary.captured.map((c) => (
+                    <div key={c.label} className="text-xs">
+                      <p className="text-muted">{c.label}</p>
+                      <p className="font-medium text-slate-800">{c.value}</p>
+                    </div>
+                  ))}
+                  <div className="border-t border-border pt-2 text-xs">
+                    <OutcomeBadge outcome={summary.outcome} />
+                    <p className="mt-1.5 text-slate-700">{summary.recommendedAction}</p>
+                  </div>
+                </>
               )}
             </div>
           </div>
         )}
+        {summary && <p className="rounded-md bg-slate-50 p-2.5 text-sm text-slate-700" data-testid="call-summary"><span className="font-medium">Summary:</span> {summary.summary}</p>}
         {phase === "ended" &&
+          summary &&
           (result ? (
             <div className="flex flex-wrap items-center gap-3 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">
               <CheckCircle2 className="size-4" /> Call saved to history.
@@ -368,7 +465,7 @@ function Simulator() {
             </div>
           ) : (
             <Button onClick={save} data-testid="save-call">
-              {sc.createsEnquiry ? "Log call & create enquiry" : "Log call"}
+              {summary.outcome === "Enquiry created" && summary.service ? "Log call & create enquiry" : "Log call"}
             </Button>
           ))}
       </CardContent>

@@ -4,10 +4,12 @@ import { AlertTriangle, Loader2, PackagePlus, Plus, Sparkles, Trash2 } from "luc
 import { toast } from "sonner";
 import type { CatalogueCategory, CatalogueItem, Enquiry, QuoteLine } from "@/lib/types";
 import { useApp } from "@/lib/store";
-import { aiDraftLines, lineFromItem, quoteTotals } from "@/lib/engines/quotation";
+import { lineFromItem, quoteTotals } from "@/lib/engines/quotation";
+import { draftQuotation } from "@/lib/ai/actions";
+import { aiErrorMessage } from "@/lib/ai/client";
 import { Button, Card, CardContent, CardHeader, CardTitle, Field, Input, NativeSelect, Switch, Textarea } from "@/components/ui/primitives";
 import { Dialog, DialogBody, DialogContent, DialogHeader } from "@/components/ui/overlays";
-import { Badge, DemoTag, SearchInput } from "@/components/shared";
+import { AIBadge, Badge, DemoTag, SearchInput } from "@/components/shared";
 import { cn, rand, uid } from "@/lib/utils";
 
 export interface QuoteDraft {
@@ -22,29 +24,35 @@ export interface QuoteDraft {
   notes: string;
   terms: string;
   aiDrafted: boolean;
+  /** Model and internal summary from the AI quotation assistant (not shown to the customer). */
+  aiModel?: string;
+  aiSummary?: string;
 }
 
-const AI_STEPS = ["Reading enquiry and site assessment", "Selecting catalogue items for the scope", "Estimating quantities against the budget", "Applying markup and VAT", "Preparing draft for staff review"];
+const AI_STEPS = ["Reading the enquiry and site assessment", "Selecting catalogue items for the scope", "Estimating quantities", "Noting assumptions and exclusions"];
 
 export function QuoteBuilder({ draft, onChange, readOnly, enquiry }: { draft: QuoteDraft; onChange: (d: QuoteDraft) => void; readOnly?: boolean; enquiry?: Enquiry }) {
   const catalogue = useApp((s) => s.catalogue);
   const vatRate = useApp((s) => s.settings.finance.vatRate);
   const [picker, setPicker] = useState(false);
-  const [aiStep, setAiStep] = useState<number | null>(null);
+  const [aiBusy, setAiBusy] = useState(false);
   const t = quoteTotals(draft, vatRate);
   const set = (patch: Partial<QuoteDraft>) => onChange({ ...draft, ...patch });
   const setLine = (id: string, patch: Partial<QuoteLine>) => set({ lines: draft.lines.map((l) => (l.id === id ? { ...l, ...patch } : l)) });
 
-  const runAi = () => {
+  const runAi = async () => {
     if (!enquiry) return;
-    setAiStep(0);
-    AI_STEPS.forEach((_, i) => setTimeout(() => setAiStep(i + 1), (i + 1) * 300));
-    setTimeout(() => {
-      const lines = aiDraftLines(enquiry, catalogue);
-      onChange({ ...draft, lines, aiDrafted: true });
-      setAiStep(null);
-      toast.success("AI draft quotation prepared", { description: `${lines.length} line items selected from the catalogue — review before submitting.` });
-    }, AI_STEPS.length * 300 + 250);
+    setAiBusy(true);
+    try {
+      const r = await draftQuotation(enquiry, catalogue);
+      if (!r.lines.length) throw new Error("The AI did not select any catalogue items.");
+      onChange({ ...draft, lines: r.lines, title: draft.title && draft.title !== "New quotation" ? draft.title : r.title, notes: r.notes || draft.notes, aiDrafted: true, aiModel: r.model, aiSummary: r.summary });
+      toast.success("AI draft quotation prepared", { description: `${r.lines.length} line items selected — review before submitting.` });
+    } catch (e) {
+      toast.error("AI quotation draft failed", { description: e instanceof Error && !("code" in e) ? e.message : aiErrorMessage(e) });
+    } finally {
+      setAiBusy(false);
+    }
   };
 
   return (
@@ -53,8 +61,9 @@ export function QuoteBuilder({ draft, onChange, readOnly, enquiry }: { draft: Qu
         <div className="flex items-start gap-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900" data-testid="ai-draft-banner">
           <Sparkles className="mt-0.5 size-4 shrink-0" />
           <div>
-            <p className="font-medium">AI-generated draft — requires staff review</p>
-            <p className="text-sky-800">Items and quantities were selected by the simulated quotation assistant from the catalogue and the captured project information. Check every line before submitting for approval.</p>
+            <p className="flex flex-wrap items-center gap-2 font-medium">AI-generated draft — requires staff review {draft.aiModel && <AIBadge model={draft.aiModel} />}</p>
+            <p className="text-sky-800">Items and quantities were selected by OpenAI from your catalogue using the enquiry and site assessment. Prices come from the catalogue. Check every line before submitting for approval.</p>
+            {draft.aiSummary && <p className="mt-1.5 text-sky-900" data-testid="ai-quote-summary"><span className="font-medium">Assistant&apos;s note:</span> {draft.aiSummary}</p>}
           </div>
         </div>
       )}
@@ -81,8 +90,8 @@ export function QuoteBuilder({ draft, onChange, readOnly, enquiry }: { draft: Qu
           {!readOnly && (
             <div className="flex flex-wrap gap-2">
               {enquiry && (
-                <Button size="sm" variant="accent" onClick={runAi} disabled={aiStep !== null} data-testid="ai-draft-quote">
-                  {aiStep !== null ? <Loader2 className="animate-spin" /> : <Sparkles />} AI Draft Quotation
+                <Button size="sm" variant="accent" onClick={runAi} disabled={aiBusy} data-testid="ai-draft-quote">
+                  {aiBusy ? <Loader2 className="animate-spin" /> : <Sparkles />} {aiBusy ? "Drafting with AI…" : "AI Draft Quotation"}
                 </Button>
               )}
               <Button size="sm" variant="outline" onClick={() => setPicker(true)} data-testid="add-catalogue">
@@ -98,14 +107,18 @@ export function QuoteBuilder({ draft, onChange, readOnly, enquiry }: { draft: Qu
             </div>
           )}
         </CardHeader>
-        {aiStep !== null && (
-          <div className="border-b border-border bg-slate-50 px-4 py-3">
-            {AI_STEPS.map((s, i) => (
-              <p key={s} className={cn("flex items-center gap-2 py-0.5 text-xs", i < aiStep ? "text-emerald-700" : i === aiStep ? "text-slate-900" : "text-slate-400")}>
-                {i === aiStep ? <Loader2 className="size-3 animate-spin" /> : <span className={cn("size-1.5 rounded-full", i < aiStep ? "bg-emerald-500" : "bg-slate-300")} />}
-                {s}
-              </p>
-            ))}
+        {aiBusy && (
+          <div className="border-b border-border bg-slate-50 px-4 py-3" data-testid="ai-quote-running">
+            <p className="flex items-center gap-2 text-sm text-slate-700">
+              <Loader2 className="size-4 animate-spin text-accent-brand" /> OpenAI is drafting the quotation…
+            </p>
+            <ul className="mt-1.5 flex flex-wrap gap-x-4 gap-y-0.5">
+              {AI_STEPS.map((s) => (
+                <li key={s} className="flex items-center gap-1.5 text-xs text-slate-500">
+                  <span className="size-1.5 rounded-full bg-slate-300" /> {s}
+                </li>
+              ))}
+            </ul>
           </div>
         )}
         <div className="overflow-x-auto">

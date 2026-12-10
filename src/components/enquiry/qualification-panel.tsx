@@ -1,15 +1,17 @@
 "use client";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import { AlertTriangle, CheckCircle2, CircleDashed, CircleMinus, Loader2, ShieldCheck, Sparkles, Undo2, XCircle } from "lucide-react";
 import { toast } from "sonner";
 import type { CriterionState, Enquiry, QualificationStatus } from "@/lib/types";
 import { useApp } from "@/lib/store";
 import { Button, Card, Field, NativeSelect, Textarea } from "@/components/ui/primitives";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader } from "@/components/ui/overlays";
-import { Badge, DemoTag, ScoreRing, StatusBadge } from "@/components/shared";
+import { AIBadge, Badge, ScoreRing, StatusBadge } from "@/components/shared";
+import { runQualification } from "@/lib/ai/actions";
+import { aiErrorMessage } from "@/lib/ai/client";
 import { cn, fmtDateTime } from "@/lib/utils";
 
-const STEPS = ["Reading customer message", "Validating location & service area", "Checking budget against guidelines", "Evaluating scope, timeline & authority", "Identifying missing information", "Recommending department", "Drafting customer response"];
+const STEPS = ["Reading the enquiry, customer details and conversation", "Checking location, service area and budget guideline", "Evaluating scope, timeline, readiness and authority", "Identifying missing information and risks", "Recommending department and project manager", "Drafting the customer response"];
 
 export const STATE_ICON: Record<CriterionState, { icon: React.ElementType; cls: string; label: string }> = {
   met: { icon: CheckCircle2, cls: "text-emerald-600", label: "Provided" },
@@ -19,31 +21,35 @@ export const STATE_ICON: Record<CriterionState, { icon: React.ElementType; cls: 
 };
 
 export function QualificationPanel({ enquiry, canEdit }: { enquiry: Enquiry; canEdit: boolean }) {
-  const runAssessment = useApp((s) => s.runAssessment);
   const approve = useApp((s) => s.approveQualification);
   const [running, setRunning] = useState(false);
-  const [step, setStep] = useState(0);
+  const [elapsed, setElapsed] = useState(0);
+  const [error, setError] = useState<string | null>(null);
   const [override, setOverride] = useState(false);
-  const timer = useRef<ReturnType<typeof setInterval> | null>(null);
   const a = enquiry.assessments[enquiry.assessments.length - 1];
   const prev = enquiry.assessments[enquiry.assessments.length - 2];
 
-  useEffect(() => () => void (timer.current && clearInterval(timer.current)), []);
+  useEffect(() => {
+    if (!running) return;
+    const started = Date.now();
+    const t = setInterval(() => setElapsed(Math.floor((Date.now() - started) / 1000)), 500);
+    return () => clearInterval(t);
+  }, [running]);
 
-  const run = () => {
+  const run = async () => {
     setRunning(true);
-    setStep(0);
-    let i = 0;
-    timer.current = setInterval(() => {
-      i += 1;
-      setStep(i);
-      if (i >= STEPS.length) {
-        clearInterval(timer.current!);
-        const res = runAssessment(enquiry.id);
-        setRunning(false);
-        if (res) toast.success(`Assessment complete — ${res.score}/100`, { description: res.status });
-      }
-    }, 260);
+    setElapsed(0);
+    setError(null);
+    try {
+      const res = await runQualification(enquiry.id);
+      if (res) toast.success(`Assessment complete — ${res.score}/100`, { description: res.status });
+    } catch (e) {
+      const msg = aiErrorMessage(e);
+      setError(msg);
+      toast.error("AI assessment failed", { description: msg });
+    } finally {
+      setRunning(false);
+    }
   };
 
   return (
@@ -54,7 +60,7 @@ export function QualificationPanel({ enquiry, canEdit }: { enquiry: Enquiry; can
         </div>
         <div className="min-w-0 flex-1">
           <h3 className="flex items-center gap-2 text-sm font-semibold">
-            AI qualification assessment <DemoTag>Demo AI</DemoTag>
+            AI qualification assessment <AIBadge model={running ? undefined : a?.model} />
           </h3>
           <p className="text-xs text-muted">{a ? `Last assessed ${fmtDateTime(a.at)} · ${enquiry.assessments.length} run${enquiry.assessments.length > 1 ? "s" : ""}` : "Not yet assessed"}</p>
         </div>
@@ -67,13 +73,14 @@ export function QualificationPanel({ enquiry, canEdit }: { enquiry: Enquiry; can
 
       {running && (
         <div className="space-y-2 px-4 py-5" data-testid="assessment-running">
-          <div className="relative h-1 overflow-hidden rounded bg-slate-100">
-            <div className="h-full rounded bg-accent-brand transition-all duration-200" style={{ width: `${(step / STEPS.length) * 100}%` }} />
-          </div>
+          <p className="flex items-center gap-2 text-sm text-slate-700">
+            <Loader2 className="size-4 animate-spin text-accent-brand" /> Analysing with OpenAI… <span className="tabular text-xs text-muted">{elapsed}s</span>
+          </p>
+          <p className="text-xs text-muted">The assessment covers:</p>
           <ul className="grid gap-1 sm:grid-cols-2">
-            {STEPS.map((s, i) => (
-              <li key={s} className={cn("flex items-center gap-2 text-xs", i < step ? "text-slate-700" : i === step ? "text-accent-brand" : "text-slate-300")}>
-                {i < step ? <CheckCircle2 className="size-3.5 text-emerald-600" /> : i === step ? <Loader2 className="size-3.5 animate-spin" /> : <CircleDashed className="size-3.5" />}
+            {STEPS.map((s) => (
+              <li key={s} className="flex items-center gap-2 text-xs text-slate-600">
+                <CircleDashed className="size-3.5 text-slate-300" />
                 {s}
               </li>
             ))}
@@ -81,10 +88,16 @@ export function QualificationPanel({ enquiry, canEdit }: { enquiry: Enquiry; can
         </div>
       )}
 
+      {!running && error && (
+        <div className="mx-4 mt-3 rounded-md border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800" data-testid="ai-error">
+          {error}
+        </div>
+      )}
+
       {!running && !a && (
         <div className="px-4 py-8 text-center">
           <p className="text-sm text-slate-700">Run the assessment to score this enquiry, identify missing information and draft a response.</p>
-          <p className="mt-1 text-xs text-muted">Evaluates 13 configurable criteria including budget, location, scope, timeline and decision-making authority.</p>
+          <p className="mt-1 text-xs text-muted">OpenAI evaluates 13 criteria including budget, location, scope, timeline and decision-making authority; your configured weights and thresholds set the score.</p>
         </div>
       )}
 

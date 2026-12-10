@@ -18,9 +18,19 @@ export function useAllocation(enquiryId: string) {
   const e = enquiries.find((x) => x.id === enquiryId);
   return useMemo(() => {
     if (!e) return null;
-    const dep = recommendDepartments(e);
-    const candidates = recommendProjectManager({ employees, enquiries, projects, appointments, tasks }, e, dep.primary);
-    return { dep, candidates };
+    // Department and PM recommendations come from the latest AI assessment (OpenAI).
+    // Workload figures are calculated from live records so staff can compare candidates.
+    const latest = e.assessments[e.assessments.length - 1];
+    const fallback = recommendDepartments(e);
+    const dep = {
+      primary: latest?.recommendedDepartmentId ?? fallback.primary,
+      supporting: latest ? latest.supportingDepartmentId : fallback.supporting,
+      reasons: latest?.allocationReasons ?? (latest?.model ? [] : fallback.reasons),
+    };
+    let candidates = recommendProjectManager({ employees, enquiries, projects, appointments, tasks }, e, dep.primary);
+    const aiPm = latest?.recommendedPmId ? candidates.find((c) => c.employee.id === latest.recommendedPmId) : undefined;
+    if (aiPm) candidates = [{ ...aiPm, reasons: latest?.pmReasons?.length ? latest.pmReasons : aiPm.reasons }, ...candidates.filter((c) => c !== aiPm)];
+    return { dep, candidates, aiModel: latest?.model, aiPmId: aiPm?.employee.id };
   }, [e, employees, enquiries, projects, appointments, tasks]);
 }
 

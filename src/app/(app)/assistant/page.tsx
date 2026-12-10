@@ -3,12 +3,15 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Bot, Database, Loader2, RotateCcw, Send, Sparkles } from "lucide-react";
 import { useApp } from "@/lib/store";
-import { answerQuestion, SUGGESTED_QUESTIONS, type AssistantAnswer } from "@/lib/engines/assistant";
+import { SUGGESTED_QUESTIONS } from "@/lib/ai/suggestions";
+import { askAssistant } from "@/lib/ai/actions";
+import { aiErrorMessage } from "@/lib/ai/client";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input } from "@/components/ui/primitives";
-import { DemoTag, PageHeader } from "@/components/shared";
+import { AIBadge, PageHeader } from "@/components/shared";
 import { cn } from "@/lib/utils";
 
-type Msg = { id: number; role: "user" | "assistant"; text: string; answer?: AssistantAnswer };
+type Answer = { links: { href: string; label: string; meta?: string }[]; basis: string; followUps: string[]; model: string };
+type Msg = { id: number; role: "user" | "assistant"; text: string; answer?: Answer; error?: boolean };
 
 export default function AssistantPage() {
   const userName = useApp((s) => s.employees.find((e) => e.id === s.session.userId)?.name.split(" ")[0]);
@@ -21,17 +24,21 @@ export default function AssistantPage() {
     endRef.current?.scrollIntoView({ behavior: "smooth", block: "end" });
   }, [msgs, thinking]);
 
-  const ask = (text: string) => {
+  const ask = async (text: string) => {
     const t = text.trim();
     if (!t || thinking) return;
+    const history = msgs.filter((m) => !m.error).map((m) => ({ role: m.role, text: m.text }));
     setMsgs((m) => [...m, { id: Date.now(), role: "user", text: t }]);
     setInput("");
     setThinking(true);
-    setTimeout(() => {
-      const answer = answerQuestion(t, useApp.getState());
-      setMsgs((m) => [...m, { id: Date.now() + 1, role: "assistant", text: answer.text, answer }]);
+    try {
+      const r = await askAssistant(t, history);
+      setMsgs((m) => [...m, { id: Date.now() + 1, role: "assistant", text: r.answer, answer: { links: r.links, basis: r.basis, followUps: r.followUps.slice(0, 3), model: r.model } }]);
+    } catch (e) {
+      setMsgs((m) => [...m, { id: Date.now() + 1, role: "assistant", text: aiErrorMessage(e), error: true }]);
+    } finally {
       setThinking(false);
-    }, 650);
+    }
   };
 
   return (
@@ -40,7 +47,7 @@ export default function AssistantPage() {
         title="AI Business Assistant"
         description={
           <span className="inline-flex flex-wrap items-center gap-2">
-            Ask questions about the business in plain English. Answers are calculated from the live records. <DemoTag>Simulated — rules-based, no external AI model</DemoTag>
+            Ask questions about the business in plain English. OpenAI answers from the live records you are allowed to see. <AIBadge />
           </span>
         }
         actions={
@@ -81,7 +88,9 @@ export default function AssistantPage() {
                     <Sparkles className="size-3.5" />
                   </span>
                   <div className="min-w-0 max-w-[85%] space-y-2">
-                    <p className="text-sm leading-relaxed text-slate-800">{m.text}</p>
+                    <p className={cn("whitespace-pre-line text-sm leading-relaxed", m.error ? "rounded-md border border-red-200 bg-red-50 px-3 py-2 text-red-800" : "text-slate-800")} data-testid={m.error ? "assistant-error" : undefined}>
+                      {m.text}
+                    </p>
                     {m.answer && m.answer.links.length > 0 && (
                       <div className="overflow-hidden rounded-md border border-border">
                         {m.answer.links.map((l, i) => (
@@ -94,9 +103,18 @@ export default function AssistantPage() {
                       </div>
                     )}
                     {m.answer && (
-                      <p className="flex items-center gap-1 text-[11px] text-muted">
-                        <Database className="size-3" /> Based on {m.answer.basis}
+                      <p className="flex flex-wrap items-center gap-1.5 text-[11px] text-muted">
+                        <Database className="size-3" /> Based on {m.answer.basis} <AIBadge model={m.answer.model} />
                       </p>
+                    )}
+                    {m.answer && m.answer.followUps.length > 0 && m.id === msgs[msgs.length - 1]?.id && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {m.answer.followUps.map((f) => (
+                          <button key={f} type="button" onClick={() => ask(f)} className="rounded-full border border-border bg-white px-2.5 py-1 text-xs text-slate-700 hover:bg-slate-50">
+                            {f}
+                          </button>
+                        ))}
+                      </div>
                     )}
                   </div>
                 </div>
@@ -104,7 +122,7 @@ export default function AssistantPage() {
             )}
             {thinking && (
               <div className="flex items-center gap-2 text-sm text-muted">
-                <Loader2 className="size-4 animate-spin" /> Querying records…
+                <Loader2 className="size-4 animate-spin" /> Analysing the records with OpenAI…
               </div>
             )}
             <div ref={endRef} />
@@ -133,7 +151,7 @@ export default function AssistantPage() {
               </button>
             ))}
             <p className="border-t border-border pt-3 text-[11px] leading-relaxed text-muted">
-              This assistant uses deterministic queries over the demonstration data. In production it could be connected to a language model with the same record-level permissions.
+              Answers are generated by OpenAI on the server from a summary of the current records. Financial figures are only shared with roles that have finance access. The assistant cannot change records.
             </p>
           </CardContent>
         </Card>

@@ -11,9 +11,11 @@ import { usePermissions } from "@/lib/hooks";
 import { CRITERIA, DEFAULT_WEIGHTS } from "@/lib/data/reference";
 import { Button, Card, CardContent, CardHeader, CardTitle, Input, Table, TBody, TD, TH, THead, TR } from "@/components/ui/primitives";
 import { Segmented } from "@/components/ui/overlays";
-import { DemoTag, EmptyState, Kpi, PageHeader, ScorePill, StatusBadge } from "@/components/shared";
+import { AIBadge, EmptyState, Kpi, PageHeader, ScorePill, StatusBadge } from "@/components/shared";
 import { ChartTooltip, axisProps, gridProps, STATUS } from "@/components/charts";
 import { fmtRelative, pct } from "@/lib/utils";
+import { runQualification } from "@/lib/ai/actions";
+import { aiErrorMessage } from "@/lib/ai/client";
 
 export default function QualificationPage() {
   const router = useRouter();
@@ -21,11 +23,12 @@ export default function QualificationPage() {
   const customers = useApp((s) => s.customers);
   const appointments = useApp((s) => s.appointments);
   const settings = useApp((s) => s.settings);
-  const runAssessment = useApp((s) => s.runAssessment);
   const updateSettings = useApp((s) => s.updateSettings);
   const { admin } = usePermissions();
   const [view, setView] = useState<"queue" | "review" | "all">("queue");
   const [busy, setBusy] = useState(false);
+  const [progress, setProgress] = useState({ done: 0, total: 0 });
+  const [rowBusy, setRowBusy] = useState<string | null>(null);
 
   const live = useMemo(() => enquiries.filter((e) => !e.archived), [enquiries]);
   const assessed = useMemo(() => live.filter((e) => e.assessments.length), [live]);
@@ -54,13 +57,42 @@ export default function QualificationPage() {
     return bands.map((b) => ({ name: b.name, value: assessed.filter((e) => (e.score ?? 0) >= b.min && (e.score ?? 0) <= b.max).length, color: b.min >= 75 ? STATUS.good : b.min >= 50 ? STATUS.warn : STATUS.bad }));
   }, [assessed]);
 
-  const assessAll = () => {
+  const assessAll = async () => {
+    const queue = unassessed.map((e) => e.id);
     setBusy(true);
-    setTimeout(() => {
-      unassessed.forEach((e) => runAssessment(e.id));
-      setBusy(false);
-      toast.success(`${unassessed.length} enquiries assessed`, { description: "Scores, missing information and draft responses generated." });
-    }, 900);
+    setProgress({ done: 0, total: queue.length });
+    let ok = 0;
+    let failed = 0;
+    let lastError = "";
+    // Run three OpenAI assessments at a time.
+    const worker = async () => {
+      for (let id = queue.shift(); id; id = queue.shift()) {
+        try {
+          await runQualification(id);
+          ok += 1;
+        } catch (e) {
+          failed += 1;
+          lastError = aiErrorMessage(e);
+        }
+        setProgress((p) => ({ ...p, done: p.done + 1 }));
+      }
+    };
+    await Promise.all([worker(), worker(), worker()]);
+    setBusy(false);
+    if (ok) toast.success(`${ok} enquiries assessed by OpenAI`, { description: failed ? `${failed} failed: ${lastError}` : "Scores, missing information and draft responses generated." });
+    else toast.error("AI assessment failed", { description: lastError });
+  };
+
+  const assessOne = async (id: string) => {
+    setRowBusy(id);
+    try {
+      const r = await runQualification(id);
+      if (r) toast.success(`Scored ${r.score}/100`, { description: r.status });
+    } catch (e) {
+      toast.error("AI assessment failed", { description: aiErrorMessage(e) });
+    } finally {
+      setRowBusy(null);
+    }
   };
 
   const totalWeight = Object.values(settings.qualification.weights).reduce((a, b) => a + b, 0);
@@ -71,12 +103,12 @@ export default function QualificationPage() {
         title="AI Qualification"
         description={
           <span className="inline-flex items-center gap-2">
-            Rules-based qualification assistant that scores enquiries before resources are committed. <DemoTag>Simulated AI</DemoTag>
+            OpenAI assesses each enquiry against your criteria before resources are committed; your weights and thresholds set the score. <AIBadge />
           </span>
         }
         actions={
           <Button variant="accent" size="sm" disabled={!unassessed.length || busy} onClick={assessAll} data-testid="assess-all">
-            {busy ? <Loader2 className="animate-spin" /> : <Sparkles />} Assess {unassessed.length} new enquiries
+            {busy ? <Loader2 className="animate-spin" /> : <Sparkles />} {busy ? `Assessing ${progress.done}/${progress.total}…` : `Assess ${unassessed.length} new enquiries`}
           </Button>
         }
       />
@@ -137,12 +169,10 @@ export default function QualificationPage() {
                           <Button
                             size="xs"
                             variant="outline"
-                            onClick={() => {
-                              const r = runAssessment(e.id);
-                              if (r) toast.success(`Scored ${r.score}/100`, { description: r.status });
-                            }}
+                            disabled={rowBusy === e.id || busy}
+                            onClick={() => assessOne(e.id)}
                           >
-                            <Sparkles /> Assess
+                            {rowBusy === e.id ? <Loader2 className="animate-spin" /> : <Sparkles />} Assess
                           </Button>
                         ) : (
                           <Button size="xs" variant="ghost" asChild>

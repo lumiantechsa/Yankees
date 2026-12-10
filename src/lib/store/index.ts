@@ -11,8 +11,8 @@ import type {
   Settings, Snag, Task,
 } from "@/lib/types";
 import { buildSeed, DEMO_USERS, makeMichael, makeSarah, MILESTONE_NAMES, SCHEMA_VERSION, att } from "@/lib/data/seed";
-import { evaluateEnquiry, stageForStatus } from "@/lib/engines/qualification";
-import { extractFields, describeExtraction } from "@/lib/engines/extraction";
+import { stageForStatus } from "@/lib/engines/qualification";
+import type { Extracted } from "@/lib/engines/extraction";
 import { simulateCustomerReply } from "@/lib/engines/communications";
 import { quoteTotals } from "@/lib/engines/quotation";
 import { SERVICE_VALUE } from "@/lib/data/reference";
@@ -44,14 +44,18 @@ interface Actions {
   archiveEnquiry: (id: ID, archived: boolean) => void;
   addEnquiryNote: (id: ID, text: string) => void;
   markEnquiryRead: (id: ID) => void;
-  runAssessment: (id: ID) => Assessment | undefined;
+  /** Record an AI assessment (produced via OpenAI) against an enquiry. */
+  applyAssessment: (id: ID, ev: Omit<Assessment, "id" | "at" | "runById">) => Assessment | undefined;
   overrideQualification: (id: ID, status: QualificationStatus, reason: string) => void;
   approveQualification: (id: ID) => void;
   assignEnquiry: (id: ID, a: { departmentId: ID; supportingDepartmentId?: ID; pmId: ID; overrideReason?: string }) => void;
   moveStage: (id: ID, stage: PipelineStage, extra?: { lostReason?: string }) => void;
   // communications
   sendMessage: (m: { customerId: ID; enquiryId?: ID; projectId?: ID; channel: Channel; subject?: string; body: string; aiDrafted?: boolean; followUpDays?: number }) => ID;
-  simulateReply: (enquiryId: ID) => { extracted: string[]; messageId: ID } | undefined;
+  /** Demonstration only: add a simulated customer reply to the conversation. */
+  receiveSimulatedReply: (enquiryId: ID) => { body: string; messageId: ID } | undefined;
+  /** Apply fields extracted by AI from a customer message. */
+  applyExtraction: (enquiryId: ID, fields: Extracted, extracted: string[], model: string) => void;
   simulateGenericReply: (customerId: ID, projectId?: ID) => void;
   markCommsRead: (ids: ID[]) => void;
   markCommsUnread: (ids: ID[]) => void;
@@ -363,13 +367,12 @@ export const useApp = create<AppState>()(
           const e = s.enquiries.find((x) => x.id === id);
           if (e?.unread) e.unread = false;
         }),
-      runAssessment: (id) => {
+      applyAssessment: (id, ev) => {
         let result: Assessment | undefined;
         set((s) => {
           const e = s.enquiries.find((x) => x.id === id);
           if (!e) return;
           const customer = s.customers.find((c) => c.id === e.customerId);
-          const ev = evaluateEnquiry({ enquiry: e as Enquiry, customer: customer as Customer, settings: s.settings as Settings, departments: s.departments as Department[] });
           const prev = e.score;
           const a: Assessment = { id: uid("asm"), at: now(), runById: s.session.userId, ...ev };
           e.assessments.push(a);
@@ -385,7 +388,7 @@ export const useApp = create<AppState>()(
             : a.status === "Potentially unsuitable" ? "Manual review — confirm suitability"
             : a.status === "Qualified" ? e.nextAction
             : "Request missing information from customer";
-          logTo(s, `AI qualification assessment completed — score ${a.score}/100${prev !== undefined ? ` (previously ${prev})` : ""} · ${a.status}`, [{ type: "enquiry", id }], "ai", "ai");
+          logTo(s, `AI qualification assessment completed (${a.model ?? "AI"}) — score ${a.score}/100${prev !== undefined ? ` (previously ${prev})` : ""} · ${a.status}`, [{ type: "enquiry", id }], "ai", "ai");
           notifyTo(s, { title: "Qualification assessment completed", body: `${customer?.name} — ${a.score}/100 · ${a.status}`, kind: "qualification", href: `/enquiries/${id}` });
           if (a.missing.length && automationRan(s, "auto-missing", `Missing-information request drafted for ${e.ref}`)) {
             logTo(s, "Automation: missing-information request drafted for review", [{ type: "enquiry", id }], "automation", "system");
@@ -485,8 +488,8 @@ export const useApp = create<AppState>()(
         });
         return id;
       },
-      simulateReply: (enquiryId) => {
-        let out: { extracted: string[]; messageId: ID } | undefined;
+      receiveSimulatedReply: (enquiryId) => {
+        let out: { body: string; messageId: ID } | undefined;
         set((s) => {
           const e = s.enquiries.find((x) => x.id === enquiryId);
           if (!e) return;
@@ -495,29 +498,34 @@ export const useApp = create<AppState>()(
           const body = simulateCustomerReply(e as Enquiry, c as Customer, s.settings as Settings);
           const messageId = uid("msg");
           s.communications.unshift({ id: messageId, customerId: e.customerId, enquiryId, channel: lastOut?.channel === "WhatsApp" ? "WhatsApp" : "Email", direction: "in", subject: lastOut?.subject ? `Re: ${lastOut.subject}` : undefined, body, at: now(), read: false, status: "received" });
-          const x = extractFields(body);
+          e.lastCommunicationAt = now();
+          e.lastActivityAt = now();
+          e.unread = true;
+          logTo(s, "Customer reply received (simulated customer)", [{ type: "enquiry", id: enquiryId }, { type: "customer", id: e.customerId }], "comms", "system");
+          notifyTo(s, { title: "Customer replied", body: `${c?.name} replied to your information request`, kind: "enquiry", href: `/enquiries/${enquiryId}` });
+          out = { body, messageId };
+        });
+        return out;
+      },
+      applyExtraction: (enquiryId, x, extracted, model) =>
+        set((s) => {
+          const e = s.enquiries.find((x) => x.id === enquiryId);
+          if (!e) return;
+          const c = s.customers.find((x) => x.id === e.customerId);
           Object.assign(e, x);
           if (x.photos === "Yes" && !e.attachments.some((a) => a.kind === "photo")) {
-            e.attachments.push(att(uid("att"), "kitchen-existing-1.jpg", "photo", now(), 0), att(uid("att"), "kitchen-existing-2.jpg", "photo", now(), 1), att(uid("att"), "wall-to-remove.jpg", "photo", now(), 2));
+            e.attachments.push(att(uid("att"), "site-photo-1.jpg", "photo", now(), 0), att(uid("att"), "site-photo-2.jpg", "photo", now(), 1), att(uid("att"), "site-photo-3.jpg", "photo", now(), 2));
           }
           if (c) {
             if (x.address && !c.address) c.address = x.address;
             if (x.suburb) c.suburb = x.suburb;
           }
           if (x.budgetMin && x.budgetMax) e.estimatedValue = Math.round((x.budgetMin + x.budgetMax) / 2);
-          e.lastCommunicationAt = now();
           e.lastActivityAt = now();
-          e.unread = true;
           e.nextAction = "Customer replied — re-run qualification assessment";
           e.nextActionDue = undefined;
-          const extracted = describeExtraction(x);
-          logTo(s, "Customer reply received (simulated)", [{ type: "enquiry", id: enquiryId }, { type: "customer", id: e.customerId }], "comms", "system");
-          logTo(s, `AI extracted ${extracted.length} fields from reply: ${extracted.join("; ")}`, [{ type: "enquiry", id: enquiryId }], "ai", "ai");
-          notifyTo(s, { title: "Customer replied", body: `${c?.name} replied to your information request`, kind: "enquiry", href: `/enquiries/${enquiryId}` });
-          out = { extracted, messageId };
-        });
-        return out;
-      },
+          logTo(s, `AI (${model}) extracted ${extracted.length} fields from the customer's reply: ${extracted.join("; ")}`, [{ type: "enquiry", id: enquiryId }], "ai", "ai");
+        }),
       simulateGenericReply: (customerId, projectId) =>
         set((s) => {
           const c = s.customers.find((x) => x.id === customerId);

@@ -9,6 +9,7 @@ import { useApp } from "@/lib/store";
 import { usePermissions } from "@/lib/hooks";
 import { ALL_MODULES, DEFAULT_PERMISSIONS, ROLE_LABEL, defaultSettings } from "@/lib/data/settings";
 import { CRITERIA, DEFAULT_SERVICE_AREAS, OUTLYING_SUBURBS, SERVICES } from "@/lib/data/reference";
+import { AIConnectionCard } from "@/components/ai/connection-card";
 import { branding } from "@/config/branding";
 import { Button, Card, CardContent, CardHeader, CardTitle, Checkbox, Field, Input, NativeSelect, Switch, Textarea } from "@/components/ui/primitives";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/overlays";
@@ -676,7 +677,8 @@ function About() {
           <p className="pt-2">
             {branding.company.name} {branding.company.appName} — a demonstration of an intelligent operations platform for enquiries, qualification, site visits, quotations and project delivery.
           </p>
-          <p className="text-xs text-muted">All customer data is fictional. AI features are simulated with transparent, rules-based logic. Integrations, messaging and telephony are simulated and are not connected to any external service. Authentication is for demonstration only and is not production-grade security.</p>
+          <p className="text-xs text-muted">All customer data is fictional. AI assistants are powered by OpenAI through this portal&apos;s server (configured with the OPENAI_API_KEY environment variable); staff review every AI output. Other integrations, outbound messaging and telephony are simulated and not connected to any external service. Authentication is for demonstration only and is not production-grade security.</p>
+          <AIConnectionCard />
           <Link href="/integrations" className="text-xs text-accent-brand hover:underline">
             View simulated integrations
           </Link>

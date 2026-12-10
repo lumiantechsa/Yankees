@@ -8,6 +8,7 @@ import { usePermissions } from "@/lib/hooks";
 import { Button, Card, CardContent, Field, Input, Switch } from "@/components/ui/primitives";
 import { Dialog, DialogBody, DialogContent, DialogFooter, DialogHeader, Segmented } from "@/components/ui/overlays";
 import { Badge, PageHeader } from "@/components/shared";
+import { AIConnectionCard } from "@/components/ai/connection-card";
 
 const CAT_ICON: Record<Integration["category"], React.ElementType> = {
   "Enquiry capture": Globe,
@@ -38,11 +39,12 @@ export default function IntegrationsPage() {
 
   return (
     <div className="space-y-5">
-      <PageHeader title="Integrations" description="Connect the portal to the tools Yankees Projects already uses. In this demonstration every integration is simulated — none are live." />
+      <PageHeader title="Integrations" description="Connect the portal to the tools Yankees Projects already uses. OpenAI powers the AI assistants; the other integrations below are simulated in this demonstration." />
+      <AIConnectionCard />
       <div className="flex items-start gap-3 rounded-lg border border-sky-200 bg-sky-50 px-4 py-3 text-sm text-sky-900">
         <Info className="mt-0.5 size-4 shrink-0" />
         <p>
-          No external accounts are connected and no data leaves this browser. “Simulated” integrations show how the workflow would behave; a production rollout would require credentials, configuration and testing for each provider.
+          Apart from OpenAI, no external accounts are connected. “Simulated” integrations show how the workflow would behave; a production rollout would require credentials, configuration and testing for each provider.
         </p>
       </div>
       <Segmented

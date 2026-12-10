@@ -6,6 +6,8 @@ import { BellRing, Mail, MailOpen, MessageCircle, MessagesSquare, Phone, Reply, 
 import { toast } from "sonner";
 import type { Channel, Communication } from "@/lib/types";
 import { useApp } from "@/lib/store";
+import { receiveReplyAndExtract } from "@/lib/ai/actions";
+import { aiErrorMessage } from "@/lib/ai/client";
 import { useNow } from "@/lib/hooks";
 import { Button, Card, CardContent, CardHeader, CardTitle, NativeSelect } from "@/components/ui/primitives";
 import { Segmented } from "@/components/ui/overlays";
@@ -31,7 +33,6 @@ function Communications() {
   const enquiries = useApp((s) => s.enquiries);
   const markRead = useApp((s) => s.markCommsRead);
   const markUnread = useApp((s) => s.markCommsUnread);
-  const simulateReply = useApp((s) => s.simulateReply);
   const simulateGenericReply = useApp((s) => s.simulateGenericReply);
   const [filter, setFilter] = useState<Filter>((params.get("filter") as Filter) ?? "all");
   const [channel, setChannel] = useState("");
@@ -199,10 +200,14 @@ function Communications() {
                   <Button
                     size="xs"
                     variant="outline"
-                    onClick={() => {
+                    onClick={async () => {
                       if (openEnquiry && openEnquiry.status === "Awaiting information") {
-                        const r = simulateReply(openEnquiry.id);
-                        toast.success("Customer reply simulated", { description: r?.extracted.length ? `Extracted: ${r.extracted.join(", ")}` : undefined });
+                        try {
+                          const r = await receiveReplyAndExtract(openEnquiry.id);
+                          toast.success("Customer reply received", { description: `OpenAI extracted: ${r.extracted.join("; ")}` });
+                        } catch (e) {
+                          toast.error("AI extraction failed", { description: aiErrorMessage(e) });
+                        }
                       } else {
                         simulateGenericReply(current.cid);
                         toast.success("Customer reply simulated");
