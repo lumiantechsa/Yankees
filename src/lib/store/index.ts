@@ -173,6 +173,34 @@ function purgeCustomer(s: Draft, customerId: ID) {
   s.notifications = s.notifications.filter((n) => ![...enqIds, ...prjIds, ...quoIds, ...aptIds].some((id) => n.href?.includes(id)));
 }
 
+/**
+ * localStorage wrapper that discards unreadable data. If the saved JSON is
+ * corrupt, the entry is removed and the app starts from a fresh seed instead
+ * of failing to load.
+ */
+const safeLocalStorage = {
+  getItem: (name: string) => {
+    if (typeof window === "undefined") return null;
+    const raw = window.localStorage.getItem(name);
+    if (raw === null) return null;
+    try {
+      JSON.parse(raw);
+      return raw;
+    } catch {
+      window.localStorage.removeItem(name);
+      return null;
+    }
+  },
+  setItem: (name: string, value: string) => {
+    try {
+      window.localStorage.setItem(name, value);
+    } catch {
+      // Storage full or unavailable — keep working in memory.
+    }
+  },
+  removeItem: (name: string) => window.localStorage.removeItem(name),
+};
+
 export const useApp = create<AppState>()(
   persist(
     immer((set, get) => ({
@@ -1071,7 +1099,7 @@ export const useApp = create<AppState>()(
     {
       name: "yp-operations-portal",
       version: SCHEMA_VERSION,
-      storage: createJSONStorage(() => localStorage),
+      storage: createJSONStorage(() => safeLocalStorage),
       partialize: (s) => {
         const out: Record<string, unknown> = {};
         for (const [k, v] of Object.entries(s)) if (typeof v !== "function") out[k] = v;
