@@ -54,6 +54,7 @@ interface Actions {
   simulateReply: (enquiryId: ID) => { extracted: string[]; messageId: ID } | undefined;
   simulateGenericReply: (customerId: ID, projectId?: ID) => void;
   markCommsRead: (ids: ID[]) => void;
+  markCommsUnread: (ids: ID[]) => void;
   // appointments
   createAppointment: (a: Omit<Appointment, "id" | "createdAt" | "checklist"> & { checklist?: Appointment["checklist"] }) => ID;
   updateAppointment: (id: ID, patch: Partial<Appointment>, logText?: string) => void;
@@ -498,6 +499,10 @@ export const useApp = create<AppState>()(
       markCommsRead: (ids) =>
         set((s) => {
           for (const m of s.communications) if (ids.includes(m.id)) m.read = true;
+        }),
+      markCommsUnread: (ids) =>
+        set((s) => {
+          for (const m of s.communications) if (ids.includes(m.id)) m.read = false;
         }),
 
       // ── Appointments ─────────────────────────────────────────────────
