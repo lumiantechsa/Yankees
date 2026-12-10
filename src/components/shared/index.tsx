@@ -143,7 +143,7 @@ export function EmployeeAvatar({ id, size = "sm", withName, className, sub }: { 
       <Avatar name={emp.name} color={emp.avatarColor} size={size} />
       <span className="min-w-0">
         <span className="block truncate text-sm text-slate-800">{emp.name}</span>
-        {sub && <span className="block truncate text-[11px] text-muted">{sub}</span>}
+        {sub && <span className="block truncate text-[11px] text-muted">{sub === true ? emp.title : sub}</span>}
       </span>
     </span>
   );

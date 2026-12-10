@@ -1047,7 +1047,7 @@ export const useApp = create<AppState>()(
         set((s) => {
           const ex = c.id ? s.catalogue.find((x) => x.id === c.id) : undefined;
           if (ex) Object.assign(ex, c);
-          else s.catalogue.push({ ...c, id: uid("cat") });
+          else s.catalogue.push({ ...c, id: c.id ?? uid("cat") });
         }),
       removeCatalogueItem: (id) =>
         set((s) => {
